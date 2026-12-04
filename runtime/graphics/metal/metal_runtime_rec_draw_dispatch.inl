@@ -52,6 +52,18 @@ void draw_breadcrumb_locked(CypMTLRenderCommandEncoder* enc, const char* kind, u
     enc->bc_draws->push_back(seq);
 }
 
+// Vertex source statistics (g_stat_draws_vin / g_stat_draws_pulled).
+void count_vertex_source(const CypMTLRenderCommandEncoder* enc, uint64_t verts) {
+    if (!enc->active_pso) return;
+    if (enc->active_pso->vertex_input) {
+        g_stat_draws_vin.fetch_add(1, std::memory_order_relaxed);
+        g_stat_verts_vin.fetch_add(verts, std::memory_order_relaxed);
+    } else {
+        g_stat_draws_pulled.fetch_add(1, std::memory_order_relaxed);
+        g_stat_verts_pulled.fetch_add(verts, std::memory_order_relaxed);
+    }
+}
+
 void enc_draw_primitives_impl(
     CypMTLRenderCommandEncoder* enc,
     uint64_t prim,
@@ -60,7 +72,7 @@ void enc_draw_primitives_impl(
     uint64_t inst_count,
     uint64_t base_inst) {
     if (!enc || !enc->rec || enc->rec->cmd == VK_NULL_HANDLE || !enc->in_render_pass) return;
-    VkPipeline pipe = enc->bound_pipeline ? enc->bound_pipeline : (enc->active_pso ? enc->active_pso->pipeline : VK_NULL_HANDLE);
+    VkPipeline pipe = enc->bound_pipeline ? enc->bound_pipeline : render_pso_main_pipeline(enc->active_pso);
     if (pipe == VK_NULL_HANDLE) return;
     bool ready = ensure_bindless_infra();
     PushConstantsData pc{};
@@ -71,7 +83,7 @@ void enc_draw_primitives_impl(
     {
         RecGuard rg(enc->rec);
         if (ready) {
-            bind_graphics_push_and_desc_locked(enc->rec, pc);
+            bind_graphics_push_and_desc_locked(enc->rec, pc, enc);
         }
         if (!cmd_set_primitive_type(enc->rec, prim, enc->active_pso && !enc->active_pso->rasterization_enabled)) return;
         apply_raster_state_locked(enc);
@@ -84,6 +96,7 @@ void enc_draw_primitives_impl(
     ++enc->prof_draws;  // added to g_total_draw_count when the pass ends (enc_end_encoding)
     enc->prof_verts += vcount * std::max<uint64_t>(1, inst_count);
     skin_stats::count_draw(enc, vcount * std::max<uint64_t>(1, inst_count));
+    count_vertex_source(enc, vcount * std::max<uint64_t>(1, inst_count));
     lrz_stats::count_draw(enc);
     if (enc->is_swapchain_pass) {
         g_swap_draw_count.fetch_add(1, std::memory_order_relaxed);
@@ -126,7 +139,7 @@ void enc_draw_indexed_impl(
     uint64_t base_inst) {
     if (!enc || !enc->rec || enc->rec->cmd == VK_NULL_HANDLE || !enc->in_render_pass ||
         !idx_buf || idx_buf->vk_buf.buffer == VK_NULL_HANDLE) return;
-    VkPipeline pipe = enc->bound_pipeline ? enc->bound_pipeline : (enc->active_pso ? enc->active_pso->pipeline : VK_NULL_HANDLE);
+    VkPipeline pipe = enc->bound_pipeline ? enc->bound_pipeline : render_pso_main_pipeline(enc->active_pso);
     if (pipe == VK_NULL_HANDLE) return;
     bool ready = ensure_bindless_infra();
     PushConstantsData pc{};
@@ -138,7 +151,7 @@ void enc_draw_indexed_impl(
     {
         RecGuard rg(enc->rec);
         if (ready) {
-            bind_graphics_push_and_desc_locked(enc->rec, pc);
+            bind_graphics_push_and_desc_locked(enc->rec, pc, enc);
         }
         if (!cmd_set_primitive_type(enc->rec, prim, enc->active_pso && !enc->active_pso->rasterization_enabled)) return;
         apply_raster_state_locked(enc);
@@ -153,6 +166,7 @@ void enc_draw_indexed_impl(
     ++enc->prof_draws;  // added to g_total_draw_count when the pass ends (enc_end_encoding)
     enc->prof_verts += idx_count * std::max<uint64_t>(1, inst_count);
     skin_stats::count_draw(enc, idx_count * std::max<uint64_t>(1, inst_count));
+    count_vertex_source(enc, idx_count * std::max<uint64_t>(1, inst_count));
     lrz_stats::count_draw(enc);
     if (enc->is_swapchain_pass) {
         g_swap_draw_count.fetch_add(1, std::memory_order_relaxed);
@@ -381,6 +395,11 @@ bool cenc_dispatch_prologue_locked(CypMTLComputeCommandEncoder* enc, VkPipeline 
         enc->bound_pipeline = pipe;
     }
     vkCmdPushConstants(cmd, g_shared_pipeline_layout, VK_SHADER_STAGE_ALL, 0, sizeof(pc), &pc);
+    // EXP kExpQcomUboCbuffers: the constant buffers this kernel reads as UBOs (ray tracing kernels never do).
+    if (ubo_cbuffers() && !enc->active_pso->rt_linked && enc->active_pso->fn) {
+        push_ubo_descriptors_locked(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, enc->active_pso->fn->ubo_mask & 0xFFu,
+                                    enc->cs_ubo, pc.bufs_a, nullptr, nullptr);
+    }
     if (!enc->cmd_buf->compute_desc_bound) {
         vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, g_shared_pipeline_layout, 0, 1, &g_bindless_set, 0, nullptr);
         enc->cmd_buf->compute_desc_bound = true;
@@ -415,7 +434,8 @@ bool cenc_dispatch_prologue_locked(CypMTLComputeCommandEncoder* enc, VkPipeline 
         mb.srcAccessMask |= VK_ACCESS_TRANSFER_WRITE_BIT;
     }
     VkPipelineStageFlags dst_stages = VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT;
-    mb.dstAccessMask = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT;
+    // UNIFORM_READ: constant buffers read as UBOs (EXP kExpQcomUboCbuffers).
+    mb.dstAccessMask = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT | VK_ACCESS_UNIFORM_READ_BIT;
     if (indirect) {
         dst_stages |= VK_PIPELINE_STAGE_DRAW_INDIRECT_BIT;
         mb.dstAccessMask |= VK_ACCESS_INDIRECT_COMMAND_READ_BIT;

@@ -115,6 +115,11 @@ inline uint32_t varying_location(const std::string& name) {
 // First free Location for a varying whose name varying_location() does not know (logged by the caller).
 constexpr uint32_t kVaryingFallbackBase = 26;
 constexpr uint32_t kVaryingMaxLocation = 30;
+// Drivers without shaderClipDistance (Mali; clip_distance_emulated()): every vertex shader writes its first 4
+// [[clip_distance]] values (1.0 = keep where it has none) to a vec4 at this Location, and every fragment shader reads
+// it and demotes the fragment when a value is negative. Above kVaryingMaxLocation, so no game varying uses it.
+constexpr uint32_t kClipEmulLocation = 31;
+constexpr uint32_t kClipEmulMax = 4;
 
 // Integer varyings (air.arg_type_name "uint", "int2", "bool", "ushort4", ...) travel as flat uvec4 in both stages;
 // the 32-bit lanes carry the AIR value's bits. "float*" / "half*" travel as vec4.
@@ -297,8 +302,10 @@ private:
     bool frag_writes_depth{};
     uint32_t frag_depth_mode{};  // DepthGreater / DepthLess execution mode (0 = any)
     std::vector<VsOut> vs_out_kind{};  // vertex stage: per struct field (parallel to out_targets)
-    uint32_t out_clip{};  // BuiltIn ClipDistance array
+    uint32_t out_clip{};  // BuiltIn ClipDistance array, or the kClipEmulLocation vec4 (clip_emul)
     uint32_t out_clip_count{};
+    bool clip_emul{};          // clip_distance_emulated() for this vertex / fragment shader
+    uint32_t in_clip_emul{};   // fragment stage: the kClipEmulLocation input
     std::unordered_map<uint32_t, FragInputVar> frag_in_locs{};  // arg_idx -> [[stage_in]] fragment input
     std::unordered_map<uint32_t, VertexInputVar> vertex_inputs{};  // arg_idx -> [[attribute(n)]] input
     uint32_t in_front_facing{};
@@ -422,6 +429,21 @@ private:
     // (non-32-bit components, unaligned offset); the caller then uses emit_phys_load.
     uint32_t t_ptr_psb_u32_s4{};
     uint32_t t_rarr_u32_s4{};  // uint[] with ArrayStride 4, member of the read-only Block
+    // EXP kExpQcomUboCbuffers (metal_shaders.hpp kUboSet): guarded root of a `constant` [[buffer(0..7)]] parameter ->
+    // its uniform block variable and the u32 word delta ((address & (kUboAlign - 1)) / 4). emit_root_load reads loads
+    // at constant offsets off such a root from the block. Empty when the experiment is off.
+    struct UboRoot {
+        uint32_t var = 0;
+        uint32_t delta = 0;
+    };
+    std::unordered_map<uint32_t, UboRoot> ubo_roots;
+    uint32_t ubo_slot_var[kPcInlineBufs]{};  // declared in declare_stage_interface (interface list), 0 = none
+    void declare_ubo_blocks();
+    uint32_t t_ptr_ubo_u32{};  // Uniform uint* (scalar layout, ArrayStride 4)
+    uint32_t ubo_block_ptr_t{};
+    uint32_t ubo_loads = 0;  // loads that went through a block (statistics)
+    // The block of `slot` and the word delta of the parameter's address `bda_u64` ({} = the slot has no block).
+    UboRoot make_ubo_root(uint32_t slot, uint32_t bda_u64);
 
     // --- State set up by setup_grid_clip() (or used from there on).
     uint32_t bb0_lbl{};
@@ -694,6 +716,7 @@ private:
     bool call_simd_shuffle(const AirInst& inst, const std::string& cname);
     void lower_call(const AirInst& inst);
     void declare_subgroup_and_demote();
+    void emit_clip_emulation_test();
 };
 
 }  // namespace cyport::gfx::metal::air

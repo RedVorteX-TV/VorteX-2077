@@ -261,6 +261,13 @@ void AirLowering::lower_ret(const AirInst& inst) {
                 return;
         }
     };
+    if (fn.stage == ShaderStage::Vertex && clip_emul && out_clip != 0) {
+        // Emulated clip distances: 1.0 (keep) first, the shader's own [[clip_distance]] values overwrite below.
+        const uint32_t one = spv.const_f32(1.0f);
+        const uint32_t keep = spv.alloc_id();
+        spv.emit_op(80 /* OpCompositeConstruct */, {t_v4f32, keep, one, one, one, one});
+        spv.emit_op(62 /* OpStore */, {out_clip, keep});
+    }
     if (!inst.args.empty()) {
         uint32_t rv = get_val(inst.args[0]);
         uint32_t rt_air = mod.values[inst.args[0]].type_id;
@@ -333,6 +340,7 @@ void AirLowering::lower_ret(const AirInst& inst) {
 // Input / output variables of the vertex or fragment stage.
 void AirLowering::declare_stage_interface() {
     iface_vars = {var_pc, var_textures, var_samplers};
+    declare_ubo_blocks();
     if (fn.stage == ShaderStage::Vertex) {
         in_vid = spv.add_variable(spv.type_pointer(kSpvStorageInput, t_u32), kSpvStorageInput);
         spv.add_decorate(in_vid, kSpvDecBuiltIn, {kSpvBuiltInVertexIndex});
@@ -356,11 +364,31 @@ void AirLowering::declare_stage_interface() {
         // was a vec4 at the next Location (written as 0), so the game's clip planes never clipped anything.
         uint32_t used_locs = 0;
         uint32_t next_fallback = kVaryingFallbackBase;
+        clip_emul = clip_distance_emulated();
+        if (clip_emul) {
+            // Every vertex shader writes the vec4 (1.0 where it has no clip distance): every fragment shader reads it.
+            out_clip = spv.add_variable(spv.type_pointer(kSpvStorageOutput, t_v4f32), kSpvStorageOutput);
+            spv.add_decorate(out_clip, kSpvDecLocation, {kClipEmulLocation});
+            iface_vars.push_back(out_clip);
+        }
         for (const auto& om : mod.output_meta) {
             if (om.semantic == "air.position") continue;
             if (out_targets.size() <= om.field_idx) {
                 out_targets.resize(om.field_idx + 1, 0);
                 vs_out_kind.resize(om.field_idx + 1, VsOut::Float);
+            }
+            if (om.semantic == "air.clip_distance" && clip_emul) {
+                const uint32_t n = std::clamp<uint32_t>(om.clip_array_size, 1, 8);
+                if (out_clip_count == 0) {
+                    out_clip_count = std::min(n, kClipEmulMax);
+                    if (n > kClipEmulMax) {
+                        CYP_LOGW("AIR2SPV", "%s: %u clip distances, the emulation keeps the first %u", fn.name.c_str(),
+                                 n, kClipEmulMax);
+                    }
+                }
+                out_targets[om.field_idx] = out_clip;
+                vs_out_kind[om.field_idx] = VsOut::Clip;
+                continue;
             }
             if (om.semantic == "air.clip_distance") {
                 const uint32_t n = std::clamp<uint32_t>(om.clip_array_size, 1, 8);
@@ -569,6 +597,12 @@ void AirLowering::declare_stage_interface() {
                 iface_vars.push_back(in_front_facing);
             }
         }
+        clip_emul = clip_distance_emulated();
+        if (clip_emul) {  // tested at the start of main (emit_clip_emulation_test)
+            in_clip_emul = spv.add_variable(spv.type_pointer(kSpvStorageInput, t_v4f32), kSpvStorageInput);
+            spv.add_decorate(in_clip_emul, kSpvDecLocation, {kClipEmulLocation});
+            iface_vars.push_back(in_clip_emul);
+        }
     } else {
         in_gid = spv.add_variable(spv.type_pointer(kSpvStorageInput, t_v3u32), kSpvStorageInput);
         spv.add_decorate(in_gid, kSpvDecBuiltIn, {kSpvBuiltInGlobalInvocationId});
@@ -612,6 +646,65 @@ void AirLowering::declare_stage_interface() {
         wg_size_const = spv.spec_const_composite(t_v3u32, {sx, sy, sz});
         spv.add_decorate(wg_size_const, kSpvDecBuiltIn, {25 /* WorkgroupSize */});
     }
+}
+
+// EXP kExpQcomUboCbuffers (metal_shaders.hpp kUboSet): one uniform block per used `constant` [[buffer(0..7)]]
+// parameter, declared before the entry point so it is in its interface list. Not for ray tracing kernels (their
+// pipeline layout has another set 1) and not for stages other than vertex / fragment / compute.
+void AirLowering::declare_ubo_blocks() {
+    if (!ubo_cbuffers() || linked != nullptr) return;
+    if (fn.stage != ShaderStage::Vertex && fn.stage != ShaderStage::Fragment && fn.stage != ShaderStage::Compute) return;
+    for (const auto& ins : mod.insts) {
+        if (ins.rec_code == 34 /* CALL */ && ins.callee_val_idx < mod.values.size() &&
+            mod.values[ins.callee_val_idx].name == "cyp.rq.init") {
+            return;  // ray queries: the ray tracing pipeline layout
+        }
+    }
+    for (const auto& v : mod.values) {
+        if (v.kind != AirValue::Param) continue;
+        const AirParamMeta* pm = nullptr;
+        for (const auto& m : mod.param_meta) {
+            if (m.arg_idx == v.param_idx) {
+                pm = &m;
+                break;
+            }
+        }
+        if (!pm || pm->unused || pm->semantic != "air.buffer" || pm->location_idx >= kPcInlineBufs) continue;
+        if (v.type_id >= mod.types.size() || mod.types[v.type_id].kind != AirType::Pointer ||
+            mod.types[v.type_id].addrspace != 2 /* constant */) {
+            continue;
+        }
+        const uint32_t slot = static_cast<uint32_t>(pm->location_idx);
+        if (ubo_slot_var[slot] != 0) continue;
+        if (ubo_block_ptr_t == 0) {
+            const uint32_t arr = spv.type_array(t_u32, spv.const_u32(kUboWords));
+            spv.add_decorate(arr, 6 /* ArrayStride */, {4});
+            const uint32_t blk = spv.type_struct_unique({arr});
+            spv.add_decorate(blk, kSpvDecBlock);
+            spv.add_member_decorate(blk, 0, kSpvDecOffset, {0});
+            spv.add_member_decorate(blk, 0, 24 /* NonWritable */);
+            ubo_block_ptr_t = spv.type_pointer(2 /* Uniform */, blk);
+            t_ptr_ubo_u32 = spv.type_pointer(2 /* Uniform */, t_u32);
+        }
+        const uint32_t var = spv.add_variable(ubo_block_ptr_t, 2 /* Uniform */);
+        spv.add_decorate(var, kSpvDecDescriptorSet, {kUboSet});
+        spv.add_decorate(var, kSpvDecBinding,
+                         {slot + (fn.stage == ShaderStage::Fragment ? kUboFragmentBindingBase : 0u)});
+        ubo_slot_var[slot] = var;
+        iface_vars.push_back(var);
+    }
+}
+
+AirLowering::UboRoot AirLowering::make_ubo_root(uint32_t slot, uint32_t bda_u64) {
+    if (slot >= kPcInlineBufs || ubo_slot_var[slot] == 0) return {};
+    // delta = (u32(address) & (kUboAlign - 1)) >> 2: the runtime binds the block at the address rounded down.
+    const uint32_t lo = spv.alloc_id();
+    spv.emit_op(113 /* OpUConvert */, {t_u32, lo, bda_u64});
+    const uint32_t masked = spv.alloc_id();
+    spv.emit_op(199 /* OpBitwiseAnd */, {t_u32, masked, lo, spv.const_u32(kUboAlign - 1)});
+    const uint32_t delta = spv.alloc_id();
+    spv.emit_op(194 /* OpShiftRightLogical */, {t_u32, delta, masked, spv.const_u32(2)});
+    return {ubo_slot_var[slot], delta};
 }
 
 // Kernel / stage parameters: built-ins, inputs, buffers, textures.
@@ -804,6 +897,10 @@ void AirLowering::bind_parameters() {
             v.guarded_off = 0;
             v.guarded_root = v.guarded_spv_id;
             v.is_physical_ptr = true;
+            if (pm.location_idx < kPcInlineBufs && ubo_slot_var[pm.location_idx] != 0) {
+                const UboRoot ur = make_ubo_root(static_cast<uint32_t>(pm.location_idx), v.spv_id);
+                if (ur.var != 0) ubo_roots[v.guarded_root] = ur;
+            }
         } else if (pm.semantic == "air.texture" && pm.location_idx < 64) {
             uint32_t off_id = spv.const_u64(256ULL + static_cast<uint64_t>(pm.location_idx) * 4ULL);
             uint32_t slot_addr = spv.alloc_id();
