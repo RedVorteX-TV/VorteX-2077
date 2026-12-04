@@ -469,17 +469,9 @@ bool call_failed(R r) {
 template <auto Fn, Fails M>
 struct ErrnoSync;
 
-template <typename R, typename... A, R (*Fn)(A...), Fails M>
-struct ErrnoSync<Fn, M> {
-    static R call(A... args) {
-        errno = 0;
-        R r = Fn(args...);
-        if (errno != 0 && call_failed<M>(r)) sync_darwin_errno_from_host();
-        return r;
-    }
-};
-
-template <typename R, typename... A, R (*Fn)(A...) noexcept, Fails M>
+// One specialization for both plain and noexcept functions (noexcept deduced): glibc declares libc functions
+// noexcept in C++, and with two specializations clang finds both matching (ambiguous).
+template <typename R, typename... A, bool NE, R (*Fn)(A...) noexcept(NE), Fails M>
 struct ErrnoSync<Fn, M> {
     static R call(A... args) {
         errno = 0;
@@ -491,6 +483,104 @@ struct ErrnoSync<Fn, M> {
 
 template <auto Fn, Fails M>
 constexpr auto errno_synced = &ErrnoSync<Fn, M>::call;
+
+#if defined(__GLIBC__)
+// getaddrinfo on glibc. Bionic's struct addrinfo has the BSD field order and BSD AI_* / EAI_* values, which is what
+// the game (Darwin) expects; glibc puts ai_addr before ai_canonname and uses other flag and error values. The result
+// list is copied into Darwin-ordered nodes; the glibc list is kept in a header in front of them for freeaddrinfo.
+struct DarwinAddrinfo {
+    int ai_flags;
+    int ai_family;
+    int ai_socktype;
+    int ai_protocol;
+    socklen_t ai_addrlen;
+    char* ai_canonname;
+    sockaddr* ai_addr;
+    DarwinAddrinfo* ai_next;
+};
+
+int darwin_ai_flags_to_host(int f) {
+    int h = f & (AI_PASSIVE | AI_CANONNAME | AI_NUMERICHOST);  // 1, 2, 4 on both
+    if (f & 0x100) h |= AI_ALL;
+    if (f & 0x400) h |= AI_ADDRCONFIG;
+    if (f & 0x800) h |= AI_V4MAPPED;
+    if (f & 0x1000) h |= AI_NUMERICSERV;
+    return h;
+}
+
+int host_eai_to_darwin(int e) {
+    switch (e) {
+        case 0: return 0;
+        case EAI_ADDRFAMILY: return 1;
+        case EAI_AGAIN: return 2;
+        case EAI_BADFLAGS: return 3;
+        case EAI_FAIL: return 4;
+        case EAI_FAMILY: return 5;
+        case EAI_MEMORY: return 6;
+        case EAI_NODATA: return 7;
+        case EAI_NONAME: return 8;
+        case EAI_SERVICE: return 9;
+        case EAI_SOCKTYPE: return 10;
+        case EAI_SYSTEM: return 11;
+        case EAI_OVERFLOW: return 14;
+        default: return 4;  // EAI_FAIL
+    }
+}
+
+constexpr size_t kAddrinfoHeader = 16;  // keeps the Darwin nodes 16-byte aligned
+
+int darwin_getaddrinfo(const char* node, const char* service, const DarwinAddrinfo* hints, DarwinAddrinfo** res) {
+    if (!res) return 3;
+    *res = nullptr;
+    addrinfo h{};
+    if (hints) {
+        h.ai_flags = darwin_ai_flags_to_host(hints->ai_flags);
+        h.ai_family = hints->ai_family == 30 ? AF_INET6 : hints->ai_family;  // Darwin AF_INET6 = 30
+        h.ai_socktype = hints->ai_socktype;
+        h.ai_protocol = hints->ai_protocol;
+    }
+    addrinfo* list = nullptr;
+    const int rc = getaddrinfo(node, service, hints ? &h : nullptr, &list);
+    if (rc != 0) {
+        if (rc == EAI_SYSTEM) sync_darwin_errno_from_host();
+        return host_eai_to_darwin(rc);
+    }
+    size_t n = 0;
+    for (addrinfo* a = list; a; a = a->ai_next) ++n;
+    auto* block = static_cast<char*>(std::calloc(1, kAddrinfoHeader + n * sizeof(DarwinAddrinfo)));
+    if (!block) {
+        freeaddrinfo(list);
+        return 6;  // EAI_MEMORY
+    }
+    *reinterpret_cast<addrinfo**>(block) = list;
+    auto* nodes = reinterpret_cast<DarwinAddrinfo*>(block + kAddrinfoHeader);
+    size_t i = 0;
+    for (addrinfo* a = list; a; a = a->ai_next, ++i) {
+        DarwinAddrinfo& d = nodes[i];
+        d.ai_flags = a->ai_flags;
+        d.ai_family = a->ai_family == AF_INET6 ? 30 : a->ai_family;
+        d.ai_socktype = a->ai_socktype;
+        d.ai_protocol = a->ai_protocol;
+        d.ai_addrlen = a->ai_addrlen;
+        d.ai_canonname = a->ai_canonname;
+        d.ai_addr = a->ai_addr;
+        d.ai_next = (i + 1 < n) ? &nodes[i + 1] : nullptr;
+    }
+    *res = n ? nodes : nullptr;
+    if (!n) {
+        freeaddrinfo(list);
+        std::free(block);
+    }
+    return 0;
+}
+
+void darwin_freeaddrinfo(DarwinAddrinfo* res) {
+    if (!res) return;
+    char* block = reinterpret_cast<char*>(res) - kAddrinfoHeader;
+    if (addrinfo* list = *reinterpret_cast<addrinfo**>(block)) freeaddrinfo(list);
+    std::free(block);
+}
+#endif
 
 // fread / fwrite report an error by a short count (errno set) and the end of file by a short count without errno.
 size_t darwin_fread(void* ptr, size_t size, size_t n, FILE* f) {
@@ -1055,8 +1145,13 @@ void register_darwin_symbols(
     reg("_recvfrom", errno_synced<&recvfrom, Fails::kMinusOne>);
     reg("_shutdown", errno_synced<&shutdown, Fails::kMinusOne>);
     reg("_poll", errno_synced<&poll, Fails::kMinusOne>);
+#if defined(__GLIBC__)
+    reg("_getaddrinfo", &darwin_getaddrinfo);  // BSD field order and AI_* / EAI_* values (glibc differs)
+    reg("_freeaddrinfo", &darwin_freeaddrinfo);
+#else
     reg("_getaddrinfo", &getaddrinfo);  // EAI_* codes are returned (bionic uses the BSD numbers Darwin has)
     reg("_freeaddrinfo", &freeaddrinfo);
+#endif
     reg("_gethostname", errno_synced<&gethostname, Fails::kMinusOne>);
     reg("_inet_pton", errno_synced<&inet_pton, Fails::kMinusOne>);
     reg("_inet_ntop", errno_synced<&inet_ntop, Fails::kNull>);

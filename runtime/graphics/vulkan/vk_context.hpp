@@ -7,7 +7,9 @@
 #include <string>
 #include <vector>
 
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || defined(CYP_LINUX)
+// CYP_LINUX (ArmadaOS build): the Android surface types are only declared so that the dispatch table compiles; the
+// surface itself comes from linux/platform (SDL2 window -> Wayland / X11 surface).
 #define VK_USE_PLATFORM_ANDROID_KHR
 #endif
 // Entry points come from a run-time loaded libvulkan (vk_dispatch.hpp), not from -lvulkan.

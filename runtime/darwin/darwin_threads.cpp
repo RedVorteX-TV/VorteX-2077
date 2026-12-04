@@ -5,6 +5,7 @@
 #include "../core/logger.hpp"
 
 #include <fcntl.h>
+#include <limits.h>
 #include <linux/futex.h>
 #include <pthread.h>
 #include <sched.h>
@@ -42,8 +43,23 @@ static_assert(sizeof(pthread_cond_t*) <= sizeof(DarwinPthreadCond::opaque),
               "Pointer must fit in DarwinPthreadCond::opaque");
 static_assert(sizeof(pthread_rwlock_t) <= sizeof(DarwinPthreadRwlock::opaque),
               "Bionic pthread_rwlock_t must fit inside DarwinPthreadRwlock::opaque");
+#if defined(__GLIBC__)
+// glibc's pthread_attr_t (64 bytes) does not fit the 56 bytes after Darwin's signature word: the attributes the game
+// can set (stack size, detach state) are kept in a compact form and turned into a real pthread_attr_t by
+// darwin_pthread_create.
+struct CompactPthreadAttr {
+    size_t stacksize;  // 0 = default
+    int detachstate;   // host PTHREAD_CREATE_*
+};
+static_assert(sizeof(CompactPthreadAttr) <= sizeof(DarwinPthreadAttr::opaque));
+CompactPthreadAttr* compact_attr(DarwinPthreadAttr* a) { return reinterpret_cast<CompactPthreadAttr*>(a->opaque); }
+const CompactPthreadAttr* compact_attr(const DarwinPthreadAttr* a) {
+    return reinterpret_cast<const CompactPthreadAttr*>(a->opaque);
+}
+#else
 static_assert(sizeof(pthread_attr_t) <= sizeof(DarwinPthreadAttr::opaque),
               "Bionic pthread_attr_t must fit inside DarwinPthreadAttr::opaque");
+#endif
 
 std::mutex g_lazy_init_mutex;
 
@@ -284,7 +300,11 @@ extern "C" int darwin_pthread_cond_timedwait_relative_np(
         now.tv_sec += now.tv_nsec / 1000000000L;
         now.tv_nsec %= 1000000000L;
     }
+#if defined(__GLIBC__)
+    return linux_errno_to_darwin(pthread_cond_clockwait(ensure_cond(c), ensure_mutex(m), CLOCK_MONOTONIC, &now));
+#else
     return linux_errno_to_darwin(pthread_cond_timedwait_monotonic_np(ensure_cond(c), ensure_mutex(m), &now));
+#endif
 }
 
 extern "C" int darwin_pthread_cond_signal(DarwinPthreadCond* c) {
@@ -357,6 +377,31 @@ extern "C" int darwin_pthread_once(DarwinPthreadOnce* once, void (*init_routine)
 }
 
 // --- pthread attr & threads ---
+#if defined(__GLIBC__)
+extern "C" int darwin_pthread_attr_init(DarwinPthreadAttr* attr) {
+    std::memset(attr, 0, sizeof(*attr));
+    attr->sig = kReadySig;
+    compact_attr(attr)->detachstate = PTHREAD_CREATE_JOINABLE;
+    return 0;
+}
+
+extern "C" int darwin_pthread_attr_destroy(DarwinPthreadAttr* attr) {
+    if (attr) attr->sig = 0;
+    return 0;
+}
+
+extern "C" int darwin_pthread_attr_setstacksize(DarwinPthreadAttr* attr, size_t sz) {
+    if (sz < static_cast<size_t>(16384)) return linux_errno_to_darwin(EINVAL);
+    compact_attr(attr)->stacksize = sz;
+    return 0;
+}
+
+extern "C" int darwin_pthread_attr_setdetachstate(DarwinPthreadAttr* attr, int state) {
+    // Darwin: PTHREAD_CREATE_JOINABLE=1, PTHREAD_CREATE_DETACHED=2
+    compact_attr(attr)->detachstate = (state == 2) ? PTHREAD_CREATE_DETACHED : PTHREAD_CREATE_JOINABLE;
+    return 0;
+}
+#else
 extern "C" int darwin_pthread_attr_init(DarwinPthreadAttr* attr) {
     std::memset(attr, 0, sizeof(*attr));
     attr->sig = kReadySig;
@@ -377,6 +422,7 @@ extern "C" int darwin_pthread_attr_setdetachstate(DarwinPthreadAttr* attr, int s
     int bstate = (state == 2) ? PTHREAD_CREATE_DETACHED : PTHREAD_CREATE_JOINABLE;
     return linux_errno_to_darwin(pthread_attr_setdetachstate(reinterpret_cast<pthread_attr_t*>(attr->opaque), bstate));
 }
+#endif
 
 extern "C" int darwin_pthread_attr_setinheritsched(DarwinPthreadAttr* /*attr*/, int /*inherit*/) {
     return 0;
@@ -827,8 +873,19 @@ extern "C" int darwin_pthread_create(
     void* (*start_routine)(void*),
     void* arg) {
     log_thread_policy_once();
+#if defined(__GLIBC__)
+    pthread_attr_t host_attr;
+    const pthread_attr_t* nattr = nullptr;
+    if (attr && attr->sig == kReadySig) {
+        pthread_attr_init(&host_attr);
+        if (compact_attr(attr)->stacksize) pthread_attr_setstacksize(&host_attr, compact_attr(attr)->stacksize);
+        pthread_attr_setdetachstate(&host_attr, compact_attr(attr)->detachstate);
+        nattr = &host_attr;
+    }
+#else
     const pthread_attr_t* nattr =
         (attr && attr->sig == kReadySig) ? reinterpret_cast<const pthread_attr_t*>(attr->opaque) : nullptr;
+#endif
     // D4b: a new thread inherits its creator's CPU mask. GameThread asks for QoS user-interactive before it starts
     // most of the game's threads, so under the experiment it would pass its big-core binding on to all of them: the
     // creator is unbound around the call (two sched_setaffinity calls per created thread, a rare event).
@@ -848,6 +905,9 @@ extern "C" int darwin_pthread_create(
         }
     }
     int rc = pthread_create(thread, nattr, start_routine, arg);
+#if defined(__GLIBC__)
+    if (nattr) pthread_attr_destroy(&host_attr);
+#endif
     if (rebind) {
         if (sched_setaffinity(0, sizeof(bound), &bound) != 0) {
             t_big_bound = false;  // left on the base mask

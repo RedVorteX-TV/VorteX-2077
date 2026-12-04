@@ -72,7 +72,14 @@ void load_vulkan_device_functions(VkDevice device) {
 }
 
 void* open_system_vulkan_loader() {
+#if defined(CYP_LINUX)
+    // Desktop Linux ships the loader as libvulkan.so.1 (the unversioned name is a -dev package symlink). SDL opened
+    // the same library for the window surface, so both see one loader and one VkInstance.
+    void* h = dlopen("libvulkan.so.1", RTLD_NOW | RTLD_LOCAL);
+    if (!h) h = dlopen("libvulkan.so", RTLD_NOW | RTLD_LOCAL);
+#else
     void* h = dlopen("libvulkan.so", RTLD_NOW | RTLD_LOCAL);
+#endif
     if (!h) {
         const char* err = dlerror();
         CYP_LOGE(kTag, "dlopen(libvulkan.so) failed: %s", err ? err : "?");

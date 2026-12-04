@@ -1,0 +1,64 @@
+# Notas técnicas para seguir el port en la Odin (Claude de ArmadaOS)
+
+Rama `armadaos` sobre CyPort-Android `c5a7c5f` (0.1.266+, 4 dic 2026). Objetivo: mantener el runtime de upstream casi intacto
+para poder traer sus versiones nuevas (`git fetch upstream && git merge`) con pocos conflictos.
+
+## Cambios en `runtime/` (pequeños, todos con `#if`)
+
+| Archivo | Cambio | Por qué |
+|---|---|---|
+| `darwin/darwin_crt.cpp` | `ErrnoSync`: una sola especialización con `noexcept(NE)` deducido | glibc declara las funciones `noexcept` en C++ y con dos especializaciones clang las ve ambiguas |
+| `darwin/darwin_crt.cpp` | `darwin_getaddrinfo` / `darwin_freeaddrinfo` con `__GLIBC__` | glibc ordena `ai_addr`/`ai_canonname` al revés que BSD y usa otros valores de `AI_*`/`EAI_*` (bionic usa los de BSD) |
+| `darwin/darwin_threads.cpp` | `pthread_attr` compacto con `__GLIBC__` | el `pthread_attr_t` de glibc (64 B) no cabe en los 56 B opacos del de Darwin |
+| `darwin/darwin_threads.cpp` | `pthread_cond_clockwait` en vez de `pthread_cond_timedwait_monotonic_np` | esta última solo existe en bionic |
+| `audio/audio_shim.cpp` | `#ifdef __ANDROID__` → `#if defined(__ANDROID__) \|\| defined(CYP_LINUX)` | usa AAudio; en Linux lo da `linux/platform/aaudio_sdl.cpp` |
+| `graphics/vulkan/vk_context.{hpp,cpp}` | ramas `CYP_LINUX` para extensiones de instancia y la superficie | la superficie sale de SDL (`linux/platform/linux_surface.cpp`) |
+| `graphics/vulkan/vk_dispatch.cpp` | `dlopen("libvulkan.so.1")` en Linux | sin paquete -dev no existe `libvulkan.so` |
+
+`darwin/libcxx_bridge.cpp` **no se toca**: CMake genera una copia en `build/gen/` cambiando `St6__ndk1` → `St3__1`,
+`std::__ndk1::` → `std::__1::` y `9mbstate_t` → `11__mbstate_t` (el mbstate_t de glibc es un typedef de `__mbstate_t`).
+Por eso hay que enlazar **libc++ + libc++abi + libunwind de LLVM** (estáticas): el puente usa el ABI `std::__1` y el registro
+de unwind de Mach-O usa `__unw_add_dynamic_fde`, que es de LLVM libunwind. Nada de libstdc++ ni libgcc_s.
+
+`vk_driver_loader.cpp` y `vk_driver_hook.cpp` (drivers personalizados de Android) no se compilan: en Linux se elige driver
+con `VK_ICD_FILENAMES` / `VK_DRIVER_FILES`.
+
+## Comprobado aquí (x86-64 + qemu-aarch64)
+
+- Compila y enlaza todo (`cyberpunk-armada` + `libcyp_lsfg.so`).
+- `linux/tests/run_tests_qemu.sh`: pasan las pruebas de upstream del cargador Mach-O (TLS, unwind, dylibs), de la capa
+  Darwin y de ObjC + libc++ + frameworks con glibc.
+- Con Xvfb + lavapipe: crea la ventana SDL (X11), la superficie, el dispositivo, la swapchain, inicializa la capa Metal
+  y llega a cargar el Mach-O (falla solo porque no había juego).
+
+## Riesgos a vigilar en la Odin
+
+1. **Direcciones GPU > 1 TiB.** El traductor de shaders protege punteros por encima de `kWildAddrLimit`
+   (`graphics/metal/air_lower.hpp`, 0x100_0000_0000). Si el log dice `Buffer '...' is above the shader pointer guard limit`,
+   el driver da direcciones de dispositivo altas (Turnip sobre msm con VM_BIND puede hacerlo): subir el límite.
+2. **Turnip A8xx (Adreno 830).** Upstream solo ha probado Adreno 825 (8s Gen 4) con el driver de Qualcomm y con
+   `Mesa_Turnip_v27.0.0-20261123-A8xx`. El Mesa de ArmadaOS puede ir por detrás. El runner pone `TU_DEBUG=sysmem` por
+   defecto en Turnip (ver `cp2077_runner.cpp`, "sysmem").
+3. **Tamaño de onda.** El traductor asume subgrupos de 64; si el log dice `Subgroups: the translator needs size 64`,
+   habrá artefactos.
+4. **Locale.** El frontend fuerza `LC_ALL=C.UTF-8` para que `strtod`/`sscanf` del juego no lean comas decimales.
+5. **gpu_turbo / ADPF** son de Android (KGSL, APerformanceHint): en Linux quedan apagados.
+6. **Memoria.** Con 12 GB o menos, si el sistema mata el juego, bajar `ram_mb` en el config (el juego dimensiona sus
+   pools con `hw.memsize`).
+
+## Compilar en la Odin (nativo)
+
+Paquetes (Fedora): `clang lld cmake ninja-build libcxx-devel libcxx-static libcxxabi-static llvm-libunwind-devel
+llvm-libunwind-static SDL2-devel vulkan-headers squashfs-tools` (en una distrobox si el sistema es inmutable).
+
+```
+cmake -S linux -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+ninja -C build
+./build/cyberpunk-armada --game /ruta/al/juego --debug-log
+```
+
+## Pendiente / ideas
+
+- Panel de ajustes en el juego (en Android es Kotlin): de momento todo va por `config.ini` y la línea de comandos.
+- HUD de FPS (`mtl::get_perf_stats`).
+- Launcher sencillo (resolución, escalado, LSFG) como el de VorteX Inferno.

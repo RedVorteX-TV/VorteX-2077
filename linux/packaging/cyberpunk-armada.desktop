@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=CyberpunkArmada
+Comment=Cyberpunk 2077 (macOS build) on ArmadaOS through the CyPort runtime
+Exec=cyberpunk-armada
+Icon=cyberpunk-armada
+Categories=Game;
+Terminal=false

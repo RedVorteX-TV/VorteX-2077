@@ -1,6 +1,6 @@
 #include "audio_shim.hpp"
 
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || defined(CYP_LINUX)
 #include <aaudio/AAudio.h>
 #endif
 
@@ -74,12 +74,12 @@ struct AUGraphInstance {
     uint32_t sample_rate = 48000;
     uint32_t channels = 2;
     std::atomic<bool> running{false};
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || defined(CYP_LINUX)
     AAudioStream* stream = nullptr;
 #endif
 };
 
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || defined(CYP_LINUX)
 aaudio_data_callback_result_t aaudio_callback(
     AAudioStream* /*stream*/,
     void* user_data,
@@ -113,7 +113,7 @@ int32_t new_au_graph(AUGraphInstance** out_graph) {
 }
 int32_t dispose_au_graph(AUGraphInstance* g) {
     if (!g) return 0;
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || defined(CYP_LINUX)
     if (g->stream) {
         AAudioStream_requestStop(g->stream);
         AAudioStream_close(g->stream);
@@ -152,7 +152,7 @@ int32_t au_graph_set_input_cb(AUGraphInstance* g, int32_t /*node*/, uint32_t /*b
 int32_t au_graph_start(AUGraphInstance* g) {
     if (!g) return -50;
     g->running.store(true);
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || defined(CYP_LINUX)
     if (!g->stream) {
         AAudioStreamBuilder* builder = nullptr;
         if (AAudio_createStreamBuilder(&builder) == AAUDIO_OK && builder) {
@@ -402,7 +402,7 @@ struct AVAudioState {
     uint32_t sample_rate = 48000;
     std::atomic<uint64_t> sample_cursor{0};
     std::vector<float> scratch;  // kAvMaxChannels planes of kMaxChunk frames (also used interleaved)
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || defined(CYP_LINUX)
     AAudioStream* stream = nullptr;
 #endif
 };
@@ -501,7 +501,7 @@ struct AudioQueueObj {
     uint64_t underrun_frames = 0;
     uint64_t enqueued = 0;
     uint64_t returned = 0;
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || defined(CYP_LINUX)
     AAudioStream* stream = nullptr;
 #endif
 };
@@ -530,7 +530,7 @@ float aq_sample(const AudioQueueObj& q, const uint8_t* frame, uint32_t ch) {
     }
 }
 
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || defined(CYP_LINUX)
 aaudio_data_callback_result_t aq_aaudio_callback(AAudioStream*, void* user, void* audio_data, int32_t num_frames) {
     auto* q = static_cast<AudioQueueObj*>(user);
     float* out = static_cast<float*>(audio_data);
@@ -641,7 +641,7 @@ int32_t aq_enqueue_buffer(void* aq, AQBuffer* b, uint32_t, const void*) {
 int32_t aq_start(void* aq, const void*) {
     auto* q = static_cast<AudioQueueObj*>(aq);
     if (!q) return -50;
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || defined(CYP_LINUX)
     if (!q->stream) {
         AAudioStreamBuilder* builder = nullptr;
         if (AAudio_createStreamBuilder(&builder) == AAUDIO_OK && builder) {
@@ -664,7 +664,7 @@ int32_t aq_start(void* aq, const void*) {
         std::lock_guard lock(q->mtx);
         q->started = true;
     }
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || defined(CYP_LINUX)
     if (q->stream) {
         AAudioStream_requestStart(q->stream);
         CYP_LOGI(kTag, "AudioQueueStart #%u: AAudio %d Hz %d ch, %zu buffers queued", q->id,
@@ -697,7 +697,7 @@ int32_t aq_reset(void* aq) {
 int32_t aq_dispose(void* aq, bool /*immediate*/) {
     auto* q = static_cast<AudioQueueObj*>(aq);
     if (!q) return -50;
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || defined(CYP_LINUX)
     if (q->stream) {
         AAudioStream_requestStop(q->stream);
         AAudioStream_close(q->stream);  // waits for a running data callback
@@ -917,7 +917,7 @@ bool source_live(const AVAudioState& st, const AVSourceEntry& e) {
     return e.connected && e.block && e.block->invoke && engine_running(st, e.engine);
 }
 
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || defined(CYP_LINUX)
 constexpr uint32_t kMaxChunk = 2048;
 
 aaudio_data_callback_result_t av_aaudio_callback(
@@ -1428,7 +1428,7 @@ void av_engine_start(void* engine) {
                  gate_state_text());
     }
     en.running = true;
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || defined(CYP_LINUX)
     open_av_stream_locked(st);
 #endif
 }

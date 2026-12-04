@@ -6,6 +6,11 @@
 
 #include "vk_driver_loader.hpp"
 #endif
+#if defined(CYP_LINUX)
+#include <unistd.h>
+
+#include "platform/linux_platform.hpp"
+#endif
 
 #include <algorithm>
 #include <chrono>
@@ -131,6 +136,8 @@ bool VkContext::init(ANativeWindow* window, uint32_t width, uint32_t height, con
 #ifdef __ANDROID__
         inst_exts.push_back(VK_KHR_SURFACE_EXTENSION_NAME);
         inst_exts.push_back(VK_KHR_ANDROID_SURFACE_EXTENSION_NAME);
+#elif defined(CYP_LINUX)
+        for (const char* e : cyport::platform::vk_instance_extensions(window)) inst_exts.push_back(e);
 #endif
     } else {
         has_headless_ = true;
@@ -199,6 +206,12 @@ bool VkContext::init(ANativeWindow* window, uint32_t width, uint32_t height, con
             CYP_LOGE(kTag, "vkCreateAndroidSurfaceKHR failed");
             return false;
         }
+    }
+#endif
+#if defined(CYP_LINUX)
+    if (window && !cyport::platform::create_vk_surface(window, instance_, &surface_)) {
+        CYP_LOGE(kTag, "Linux window surface creation failed");
+        return false;
     }
 #endif
 
@@ -882,13 +895,20 @@ bool VkContext::recreate_swapchain(uint32_t width, uint32_t height) {
 }
 
 bool VkContext::replace_surface(ANativeWindow* window) {
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || defined(CYP_LINUX)
     if (!window || instance_ == VK_NULL_HANDLE || device_ == VK_NULL_HANDLE) return false;
     destroy_swapchain();
     if (surface_ != VK_NULL_HANDLE) {
         vkDestroySurfaceKHR(instance_, surface_, nullptr);
         surface_ = VK_NULL_HANDLE;
     }
+#if defined(CYP_LINUX)
+    if (!cyport::platform::create_vk_surface(window, instance_, &surface_)) {
+        CYP_LOGE(kTag, "replace_surface: Linux window surface creation failed");
+        surface_ = VK_NULL_HANDLE;
+        return false;
+    }
+#else
     VkAndroidSurfaceCreateInfoKHR sci{VK_STRUCTURE_TYPE_ANDROID_SURFACE_CREATE_INFO_KHR};
     sci.window = window;
     if (vkCreateAndroidSurfaceKHR(instance_, &sci, nullptr, &surface_) != VK_SUCCESS) {
@@ -896,6 +916,7 @@ bool VkContext::replace_surface(ANativeWindow* window) {
         surface_ = VK_NULL_HANDLE;
         return false;
     }
+#endif
     VkBool32 supported = VK_FALSE;
     vkGetPhysicalDeviceSurfaceSupportKHR(physical_device_, graphics_qf_, surface_, &supported);
     if (!supported) CYP_LOGW(kTag, "replace_surface: queue family %u reports no present support", graphics_qf_);
@@ -1036,7 +1057,7 @@ void VkContext::note_alloc_call(AllocKind kind, uint64_t bytes, uint32_t mem_typ
     s.kind = static_cast<uint8_t>(k);
     s.mem_type = static_cast<uint8_t>(std::min<uint32_t>(mem_type, 255));
     s.is_free = is_free;
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || defined(CYP_LINUX)
     s.tid = static_cast<int>(gettid());
 #endif
     if (w.slow.size() < kAllocSlowKept) {

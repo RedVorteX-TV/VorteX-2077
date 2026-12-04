@@ -1,0 +1,9 @@
+#!/bin/sh
+# CyberpunkArmada AppImage entry point.
+HERE="$(dirname "$(readlink -f "$0")")"
+# SDL2: the system's own build first (it knows the session: gamescope, Wayland, PipeWire); the bundled copy only when
+# the system has none.
+if ! ldconfig -p 2>/dev/null | grep -q 'libSDL2-2\.0\.so\.0 (.*AArch64'; then
+    export LD_LIBRARY_PATH="$HERE/usr/lib/sdl-fallback${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+fi
+exec "$HERE/usr/bin/cyberpunk-armada" "$@"
