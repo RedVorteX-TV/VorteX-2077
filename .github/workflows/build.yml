@@ -1,0 +1,129 @@
+# VorteX 2077: keeps the fork in step with CyPort-Android and publishes the ArmadaOS build.
+#
+# Every day (and on demand) it merges K1rAQu/CyPort-Android into main, builds the Linux ARM64 port natively on an
+# ARM64 runner, runs the runtime tests (Mach-O loader, Darwin layer, Objective-C), packs the AppImage and the Windows
+# extractor and, when something changed, publishes a release. A merge conflict or a failing build/test stops the run
+# before anything is pushed or released, and GitHub e-mails the failure.
+name: Sync, build and release
+
+on:
+  schedule:
+    - cron: "41 4 * * *"
+  workflow_dispatch:
+    inputs:
+      release:
+        description: "Publish a release even if nothing changed"
+        type: boolean
+        default: false
+  push:
+    branches: [main]
+    paths-ignore:
+      - "README.md"
+      - "**/*.md"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: vortex-2077-build
+  cancel-in-progress: false
+
+env:
+  UPSTREAM: https://github.com/K1rAQu/CyPort-Android.git
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Merge CyPort-Android
+        id: sync
+        if: github.event_name != 'push'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # README.md is ours (see .gitattributes): the "ours" merge driver keeps it.
+          git config merge.ours.driver true
+          git remote add upstream "$UPSTREAM"
+          git fetch --no-tags upstream main
+          if git merge-base --is-ancestor upstream/main HEAD; then
+            echo "CyPort-Android has nothing new."
+            echo "merged=false" >> "$GITHUB_OUTPUT"
+          else
+            ver=$(git show upstream/main:android-app/build.gradle.kts | sed -n 's/.*versionName = "\([0-9.]*\).*/\1/p')
+            if ! git merge --no-edit -m "Merge CyPort-Android ${ver}" upstream/main; then
+              git merge --abort || true
+              echo "::error::CyPort-Android ${ver} does not merge cleanly: resolve the conflict by hand."
+              exit 1
+            fi
+            echo "merged=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check Android-only blocks in the audio shim
+        run: |
+          # audio_shim.cpp's AAudio blocks are shared with Linux (#if defined(__ANDROID__) || defined(CYP_LINUX)).
+          # A new block guarded by __ANDROID__ alone would silently drop out of the Linux build.
+          if grep -nE '^\s*#\s*if(def)?\s*(defined\()?__ANDROID__\)?\s*$' runtime/audio/audio_shim.cpp; then
+            echo "::error::runtime/audio/audio_shim.cpp has a new __ANDROID__-only block: decide whether Linux needs it."
+            exit 1
+          fi
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq clang lld cmake ninja-build libc++-18-dev libc++abi-18-dev libunwind-18-dev \
+            libsdl2-dev libvulkan-dev squashfs-tools python3 llvm
+
+      - name: Build
+        run: |
+          cmake -S linux -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
+            -DCMAKE_EXE_LINKER_FLAGS=-fuse-ld=lld -DCMAKE_SHARED_LINKER_FLAGS=-fuse-ld=lld \
+            -DCMAKE_CXX_FLAGS=-stdlib=libc++ -DVX_REVISION=${{ github.run_number }}
+          ninja -C build
+          ./build/vortex-2077 --version | tee build/version.txt
+
+      - name: Runtime tests
+        run: linux/tests/run_tests_qemu.sh
+
+      - name: Package
+        id: pkg
+        run: |
+          curl -fsSL -o build/runtime-aarch64 \
+            https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-aarch64
+          RUNTIME=build/runtime-aarch64 OUT=build/VorteX2077-aarch64.AppImage linux/packaging/make_appimage.sh
+          OUT=build/VorteX2077-Extractor.zip linux/packaging/make_extractor_zip.sh
+          cp linux/tools/gog_mac_extract.py build/
+          ver=$(sed -n 's/^VorteX 2077 \([^ ]*\) .*/\1/p' build/version.txt)
+          cyport=$(sed -n 's/.*(CyPort-Android \([^)]*\)).*/\1/p' build/version.txt)
+          echo "version=${ver}" >> "$GITHUB_OUTPUT"
+          echo "cyport=${cyport}" >> "$GITHUB_OUTPUT"
+
+      - name: Push the merge
+        if: steps.sync.outputs.merged == 'true'
+        run: git push origin HEAD:main
+
+      - name: Release
+        if: >-
+          steps.sync.outputs.merged == 'true' || github.event_name == 'push' ||
+          (github.event_name == 'workflow_dispatch' && inputs.release)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="v${{ steps.pkg.outputs.version }}"
+          cat > build/notes.md <<EOF
+          **VorteX 2077 ${{ steps.pkg.outputs.version }}** — built on CyPort-Android ${{ steps.pkg.outputs.cyport }} by K1rAQu.
+
+          - \`VorteX2077-aarch64.AppImage\`: the game runtime for ArmadaOS / Linux ARM64.
+          - \`VorteX2077-Extractor.zip\`: Windows tool that prepares the game from GOG's macOS installers.
+          - \`gog_mac_extract.py\`: the same extractor for Linux (\`python3 gog_mac_extract.py install <download> <dest>\`).
+
+          Needs your own copy of Cyberpunk 2077 for macOS v2.5 from GOG. CyPort-Android changes:
+          https://github.com/K1rAQu/CyPort-Android/releases
+          EOF
+          gh release create "$tag" --target "$(git rev-parse HEAD)" --title "VorteX 2077 ${{ steps.pkg.outputs.version }}" \
+            --notes-file build/notes.md \
+            build/VorteX2077-aarch64.AppImage build/VorteX2077-Extractor.zip build/gog_mac_extract.py

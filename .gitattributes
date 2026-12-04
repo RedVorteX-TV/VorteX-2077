@@ -12,3 +12,9 @@
 *.jpg binary
 *.zip binary
 *.jar binary
+
+# VorteX 2077: README.md is this fork's own (the daily merge of CyPort-Android keeps ours), and the Windows
+# extractor's text files need CRLF.
+README.md merge=ours
+linux/tools/windows/*.txt text eol=crlf
+linux/tools/windows/*.ps1 text eol=crlf

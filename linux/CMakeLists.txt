@@ -1,4 +1,4 @@
-# CyberpunkArmada: the CyPort runtime built for Linux ARM64 (ArmadaOS on the AYN Odin 3).
+# VorteX 2077: the CyPort runtime built for Linux ARM64 (ArmadaOS on the AYN Odin 3).
 #
 # The runtime sources are the ones the Android build uses (read from android-app/CMakeLists.txt, so new files of the
 # upstream project are picked up), minus the Android-only pieces (JNI bridge, custom Vulkan driver loader), plus the
@@ -7,7 +7,7 @@
 #   cmake -S linux -B build -G Ninja -DCMAKE_BUILD_TYPE=Release [-DCMAKE_TOOLCHAIN_FILE=linux/cmake/aarch64-linux-gnu-clang.cmake]
 #   ninja -C build
 cmake_minimum_required(VERSION 3.22)
-project(cyberpunk_armada LANGUAGES C CXX ASM)
+project(vortex_2077 LANGUAGES C CXX ASM)
 
 if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
     message(FATAL_ERROR "Build with clang: the runtime needs libc++ (the game's C++ library ABI) and clang's asm syntax")
@@ -16,7 +16,16 @@ endif()
 set(ROOT "${CMAKE_CURRENT_SOURCE_DIR}/..")
 set(RUNTIME_DIR "${ROOT}/runtime")
 set(LINUX_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
-set(CYP_VERSION "0.1.0" CACHE STRING "CyberpunkArmada version")
+# Version: the CyPort-Android release it is built on (android-app/build.gradle.kts) + "-vx" + the VorteX revision.
+set(VX_REVISION "1" CACHE STRING "VorteX 2077 revision on top of the CyPort release")
+file(READ "${ROOT}/android-app/build.gradle.kts" GRADLE_KTS)
+string(REGEX MATCH "versionName = \"([0-9]+\.[0-9]+\.[0-9]+)" _ "${GRADLE_KTS}")
+set(CYPORT_VERSION "${CMAKE_MATCH_1}")
+if(NOT CYPORT_VERSION)
+    set(CYPORT_VERSION "0.0.0")
+endif()
+set(CYP_VERSION "${CYPORT_VERSION}-vx${VX_REVISION}")
+message(STATUS "VorteX 2077 ${CYP_VERSION} (CyPort-Android ${CYPORT_VERSION})")
 
 # --- Source list of the Android build ---------------------------------------------------------------------------------
 file(READ "${ROOT}/android-app/CMakeLists.txt" ANDROID_CMAKE)
@@ -71,7 +80,7 @@ if(NOT CYP_SDL2_LIBRARY)
 endif()
 
 # --- The game executable -------------------------------------------------------------------------------------------
-add_executable(cyberpunk-armada
+add_executable(vortex-2077
     ${RUNTIME_SRC}
     "${BRIDGE_OUT}"
     "${LINUX_DIR}/platform/linux_surface.cpp"
@@ -80,20 +89,22 @@ add_executable(cyberpunk-armada
     "${LINUX_DIR}/frontend/config.cpp"
     "${LINUX_DIR}/frontend/input_map.cpp"
 )
-target_include_directories(cyberpunk-armada PRIVATE "${RUNTIME_DIR}" "${LINUX_DIR}" "${LINUX_DIR}/compat")
+target_include_directories(vortex-2077 PRIVATE "${RUNTIME_DIR}" "${LINUX_DIR}" "${LINUX_DIR}/compat")
 if(CYP_SDL2_EXTRA_INCLUDE)
-    target_include_directories(cyberpunk-armada PRIVATE "${CYP_SDL2_EXTRA_INCLUDE}")
+    target_include_directories(vortex-2077 PRIVATE "${CYP_SDL2_EXTRA_INCLUDE}")
 endif()
-target_compile_definitions(cyberpunk-armada PRIVATE ${CYP_COMMON_DEFS})
-target_compile_options(cyberpunk-armada PRIVATE
+target_compile_definitions(vortex-2077 PRIVATE ${CYP_COMMON_DEFS})
+set_source_files_properties("${LINUX_DIR}/frontend/main.cpp" PROPERTIES
+    COMPILE_DEFINITIONS "VX_VERSION=\"${CYP_VERSION}\";CYPORT_VERSION=\"${CYPORT_VERSION}\"")
+target_compile_options(vortex-2077 PRIVATE
     $<$<COMPILE_LANGUAGE:CXX>:-std=c++20 -stdlib=libc++>
     -O2 ${CYP_ARCH_FLAGS} -fPIC -gline-tables-only -fno-omit-frame-pointer -fno-semantic-interposition
     -Wthread-safety -D_LIBCPP_ENABLE_THREAD_SAFETY_ANNOTATIONS -Wno-unused-parameter)
 set_source_files_properties("${RUNTIME_DIR}/game/cp2077_runner.cpp" PROPERTIES
-    COMPILE_DEFINITIONS "CYP_BUILD_VERSION_RAW=${CYP_VERSION}-armada")
-target_link_options(cyberpunk-armada PRIVATE -stdlib=libc++ ${CYP_CXX_RUNTIME_LINK}
+    COMPILE_DEFINITIONS "CYP_BUILD_VERSION_RAW=${CYP_VERSION}")
+target_link_options(vortex-2077 PRIVATE -stdlib=libc++ ${CYP_CXX_RUNTIME_LINK}
     "-Wl,-rpath,\$ORIGIN/../lib" -Wl,--build-id)
-target_link_libraries(cyberpunk-armada PRIVATE "${CYP_SDL2_LIBRARY}" dl pthread m)
+target_link_libraries(vortex-2077 PRIVATE "${CYP_SDL2_LIBRARY}" dl pthread m)
 
 # --- LSFG frame generation (optional at run time: dlopen'ed when a Lossless.dll is given) ---------------------------
 set(LSFG_SRC "")

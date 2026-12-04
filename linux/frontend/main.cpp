@@ -1,4 +1,4 @@
-// CyberpunkArmada: Linux ARM64 (ArmadaOS) frontend of the CyPort runtime.
+// VorteX 2077: Linux ARM64 (ArmadaOS) frontend of the CyPort runtime.
 //
 // Takes the place of the Android launcher + GameActivity: reads the settings (config file + command line), opens a
 // fullscreen SDL2 window with a Vulkan surface, runs the game on a thread of its own (run_cp2077, the same entry the
@@ -32,6 +32,13 @@
 #include "graphics/metal/metal_api.hpp"
 #include "graphics/vulkan/perf_hint.hpp"
 #include "platform/linux_platform.hpp"
+
+#ifndef VX_VERSION
+#define VX_VERSION "dev"
+#endif
+#ifndef CYPORT_VERSION
+#define CYPORT_VERSION "?"
+#endif
 
 extern "C" void darwin_set_reported_memory(uint64_t bytes);  // runtime/darwin/darwin_sysctl_env.cpp
 
@@ -92,8 +99,9 @@ std::string timestamp() {
 
 void print_usage() {
     std::printf(
-        "CyberpunkArmada - Cyberpunk 2077 (macOS build) on Linux ARM64 through the CyPort runtime\n\n"
-        "Usage: cyberpunk-armada [options]\n"
+        "VorteX 2077 " VX_VERSION " - Cyberpunk 2077 (macOS build) on Linux ARM64\n"
+        "Built on CyPort-Android " CYPORT_VERSION " by K1rAQu (MIT). https://github.com/RedVorteX-TV/VorteX-2077\n\n"
+        "Usage: vortex-2077 [options]\n"
         "  --game DIR          folder that holds Cyberpunk2077.app\n"
         "  --data DIR          runtime data (shader cache, settings)\n"
         "  --resolution WxH    screen size the game sees (default: the display's)\n"
@@ -104,7 +112,7 @@ void print_usage() {
         "  --ram-mb N          memory the game is told the machine has (0 = real)\n"
         "  --windowed          window instead of fullscreen\n"
         "  --compile-shaders   build the recorded pipelines into the cache and exit\n"
-        "  --config FILE       settings file (default ~/.config/cyberpunk-armada/config.ini)\n"
+        "  --config FILE       settings file (default ~/.config/vortex-2077/config.ini)\n"
         "  --debug-log         verbose log\n");
 }
 
@@ -122,6 +130,10 @@ int main(int argc, char** argv) {
     std::string cfg_path = cyport::lnx::default_config_path();
     for (int i = 1; i < argc; ++i) {
         if (!std::strcmp(argv[i], "--config") && i + 1 < argc) cfg_path = argv[++i];
+        if (!std::strcmp(argv[i], "--version")) {
+            std::printf("VorteX 2077 %s (CyPort-Android %s)\n", VX_VERSION, CYPORT_VERSION);
+            return 0;
+        }
         if (!std::strcmp(argv[i], "--help") || !std::strcmp(argv[i], "-h")) {
             print_usage();
             return 0;
@@ -157,7 +169,7 @@ int main(int argc, char** argv) {
                 "\n\nPon la carpeta que contiene Cyberpunk2077.app en game_dir de\n"
                 "Set game_dir (the folder that holds Cyberpunk2077.app) in\n\n" + cfg_path;
             std::fprintf(stderr, "%s\n", msg.c_str());
-            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "CyberpunkArmada", msg.c_str(), nullptr);
+            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "VorteX 2077", msg.c_str(), nullptr);
             SDL_Quit();
             return 1;
         }
@@ -223,8 +235,9 @@ int main(int argc, char** argv) {
     cfg.fg_performance = s.fg_performance;
     cfg.display_hz = (dm.refresh_rate >= 24 && dm.refresh_rate <= 480) ? static_cast<float>(dm.refresh_rate) : 60.0f;
 
-    std::printf("CyberpunkArmada: game %s\n  data %s\n  log  %s\n  display %dx%d @ %.0f Hz, game sees %ux%u\n",
-                cfg.game_root.c_str(), cfg.data_dir.c_str(), log_path.c_str(), dw, dh, cfg.display_hz, cfg.width,
+    std::printf("VorteX 2077 %s (CyPort-Android %s)\n  game %s\n  data %s\n  log  %s\n  display %dx%d @ %.0f Hz, game sees %ux%u\n",
+                VX_VERSION, CYPORT_VERSION, cfg.game_root.c_str(), cfg.data_dir.c_str(), log_path.c_str(), dw, dh,
+                cfg.display_hz, cfg.width,
                 cfg.height);
     std::fflush(stdout);
 
@@ -294,7 +307,7 @@ int main(int argc, char** argv) {
 
     if (g_game_done.load()) {
         const int code = g_game_code.load();
-        std::printf("CyberpunkArmada: the game returned %d (log: %s)\n", code, log_path.c_str());
+        std::printf("VorteX 2077: the game returned %d (log: %s)\n", code, log_path.c_str());
         SDL_Quit();
         std::fflush(nullptr);
         ::_exit(code);

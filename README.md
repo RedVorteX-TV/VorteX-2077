@@ -1,206 +1,176 @@
+<p align="center"><img src="linux/packaging/vortex-2077.png" width="128" alt="VorteX 2077"></p>
+
+<h1 align="center">VorteX 2077</h1>
+
+<p align="center"><b>Cyberpunk 2077 (versión macOS) nativo en Linux ARM64 — ArmadaOS en la AYN Odin 3</b><br>
+<i>Cyberpunk 2077 (macOS build) running natively on Linux ARM64 — ArmadaOS on the AYN Odin 3</i></p>
+
 <p align="center">
-  <img src="android-app/src/main/res/mipmap-xxxhdpi/ic_launcher.png" width="128" alt="CyPort-Android icon">
+<a href="../../releases/latest">Descargar / Download</a> ·
+<a href="#español">Español</a> ·
+<a href="#english">English</a> ·
+<a href="#créditos--credits">Créditos / Credits</a>
 </p>
 
-<h1 align="center">CyPort-Android</h1>
-
-<p align="center">
-  Runs the <b>macOS (Apple silicon) build of Cyberpunk 2077</b> natively on Android ARM64 phones,<br>
-  with no CPU emulation and no virtual machine.
-</p>
+> Proyecto no oficial, sin relación con CD PROJEKT RED. No incluye ningún archivo del juego: necesitas tu propia copia
+> de Cyberpunk 2077 para macOS comprada en GOG. *Unofficial project, not affiliated with CD PROJEKT RED. No game files
+> are included: you need your own copy of the macOS version of Cyberpunk 2077 from GOG.*
 
 ---
 
-CyPort-Android is a small, purpose-built runtime. It loads the game's own ARM64 Mach-O binary and runs it directly
-on the phone's CPU. It provides only what that one binary needs: the Darwin system interface, the Objective-C
-runtime, the macOS frameworks the game calls, and a Metal → Vulkan layer with its own AIR → SPIR-V shader
-translator. It is not a general macOS emulator. Anything the game asks for that is not implemented is written to the
-log by name.
+## Español
 
-The project is named after, and was guided by, [CyPort](https://github.com/Thijs2004/CyPort), which runs the same
-macOS build on iOS. CyPort-Android is a separate implementation for Android: see
-[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+### Qué es
 
-> **You need your own copy of Cyberpunk 2077 for macOS.** No game files are included, and none will be. Do not open
-> issues asking for them, and do not attach them anywhere.
+VorteX 2077 es un fork de [CyPort-Android](https://github.com/K1rAQu/CyPort-Android), de **K1rAQu**, llevado a
+**Linux ARM64 (ArmadaOS)**. Ejecuta la versión de **macOS para Apple Silicon** de Cyberpunk 2077 directamente en el
+procesador ARM de la consola, **sin emular la CPU**: el ejecutable de Mac ya es ARM64.
 
-## Status
+El trabajo de fondo es el runtime de CyPort-Android: carga el ejecutable de macOS y le da lo que espera encontrar
+(llamadas al sistema de Darwin, Objective-C, los frameworks de Apple que usa el juego y una traducción de Metal a
+Vulkan). VorteX 2077 reutiliza ese runtime **tal cual** y sustituye la parte de Android:
 
-Experimental, and developed and tested on a single phone: **OPPO K13 Turbo Pro** (Snapdragon 8s Gen 4, Adreno 825,
-Android 16, 12 GB RAM, not rooted). On that phone:
+| CyPort-Android | VorteX 2077 (ArmadaOS) |
+|---|---|
+| App Android (Kotlin + JNI) | Programa Linux con SDL2 (`linux/frontend`) |
+| Superficie de Android (`ANativeWindow`) | Ventana SDL2 sobre Wayland / X11 / gamescope |
+| AAudio | AAudio sobre SDL2 (PipeWire / PulseAudio) |
+| Driver de Qualcomm o Turnip cargado a mano | Vulkan del sistema (Mesa Turnip) |
+| bionic + libc++ del NDK | glibc + libc++ de LLVM (estática) |
 
-- the base game and **Phantom Liberty** start, saves load, and the world is playable, at roughly 15-30 fps depending
-  on settings, resolution and heat;
-- it works on Qualcomm's own Vulkan driver and on Mesa Turnip drivers installed through the launcher.
+Se mantiene **al día automáticamente**: cada día una tarea de GitHub trae los cambios de CyPort-Android, compila,
+pasa las pruebas del runtime y, si todo va bien, publica una release nueva.
 
-Other Snapdragon / Adreno phones may work. Other GPUs (Mali, Xclipse, PowerVR) have not been tried. Expect bugs,
-long first starts while shaders compile, and heat.
+### Estado
 
-## Features
+**Experimental.** En emulación ARM64 el port pasa las pruebas del runtime original y, con el ejecutable real del
+juego, carga los binarios de macOS, inicia el motor, lee la configuración y llega a la carga de los datos del juego.
+Las pruebas en la propia Odin 3 están en curso. El runtime de CyPort-Android también es experimental.
 
-- Mach-O loader and Darwin / Objective-C runtime for the game binary (no `dyld`, no Darwin kernel).
-- Metal → Vulkan translation, with an AIR → SPIR-V shader translator and a persistent pipeline cache.
-- Output upscaling with **AMD FSR 1** or **Snapdragon GSR 1**, a render-resolution setting and a widescreen mode.
-- The game's own upscalers: **AMD FSR 3** is added to the game's Resolution Scaling menu (the default on the first
-  run, quality "Quality"), and the game's **MetalFX** upscaler runs either on the port's own implementation or on
-  **Snapdragon GSR 2**.
-- Frame generation:
-  - the game's own **AMD FSR 3** frame generation (with Resolution Scaling = AMD FSR 3);
-  - the game's own **MetalFX Frame Interpolation** option, reimplemented on Vulkan;
-  - **LSFG** (Lossless Scaling frame generation), using the shaders from *your own* `Lossless.dll`;
-  - while any of them runs, the app asks the display for its fastest refresh rate.
-- Custom Vulkan drivers: install Mesa Turnip or Qualcomm driver packages (adrenotools `.zip`) from the launcher.
-- Optional ray tracing through Vulkan ray query, on drivers that expose it (experimental).
-- In-game overlay: HUD (FPS, temperatures, CPU / GPU / RAM load), per-group graphics presets, upscaler, frame
-  generation, FPS limit, CPU core selection, GPU Turbo, low latency, Android ADPF hints.
-- On-screen gamepad, plus USB / Bluetooth controllers.
-- An offline GOG Galaxy shim, so the game and its DLC start without the GOG client.
-- English interface by default, Russian available (the EN / RU switch at the top of the launcher).
+### Requisitos
 
-## Requirements
+- **ArmadaOS** (u otra distro Linux ARM64) con **glibc 2.38 o superior** y Vulkan (Mesa Turnip).
+- **Cyberpunk 2077 para macOS, versión 2.5, de GOG.** Phantom Liberty y los parches de idioma son opcionales.
+- Unos **82 GB** para el juego (con Phantom Liberty y el castellano) y, para prepararlo, un PC con Windows o Linux.
 
-**Phone**
+### Instalación
 
-- Android 12 or newer (API 31+), 64-bit ARM (arm64-v8a).
-- A Snapdragon SoC with an Adreno GPU. This is the only tested hardware.
-- RAM: 12 GB is the only tested size. The launcher can tell the game that the phone has less (SYSTEM tab, "Memory for
-  the game"), in case the system closes it for lack of memory.
-- Free storage for the installed game, plus room for the shader cache.
+**1. Descarga el juego de GOG (versión Mac).** En gog.com → tu biblioteca → Cyberpunk 2077, cambia el sistema a
+**Mac** y descarga los instaladores sin conexión en una misma carpeta:
+- el juego: `cyberpunk_2077_..._macOS_....pkg` y **todos** los `GameData_*`;
+- opcional: `dlc_cyberpunk_2077__phantom_liberty_..._macOS_....pkg`;
+- opcional: los parches de idioma (`..._spanish_language_patch_..._macOS_....pkg`, etc.).
 
-**Game files** (yours)
+**2. Extrae el juego.**
+- **Windows:** descarga `VorteX2077-Extractor.zip` de las [releases](../../releases/latest), descomprímelo y haz doble
+  clic en `EXTRAER-CYBERPUNK.bat`. Te pregunta dónde está la descarga y dónde quieres el juego, comprueba que la
+  descarga esté completa y que haya espacio, y si no tienes Python usa una copia portátil (no instala nada).
+- **Linux** (también en la propia consola):
+  `python3 gog_mac_extract.py install "<carpeta de la descarga>" "<destino>/Cyberpunk2077"`
 
-- *Cyberpunk 2077* for **macOS, version 2.5** (the GOG release), optionally with *Phantom Liberty*. The launcher
-  needs the installed game folder: the folder that contains `Cyberpunk2077.app`. This project has no installer for the
-  `.pkg` files. Install the game the way you normally would and copy that folder to the phone.
-- Default location on the phone: `/sdcard/cyport-android/game`. Another folder can be chosen on the **SYSTEM** tab.
+Sale una carpeta `Cyberpunk2077` con `Cyberpunk2077.app`, `archive`, `engine` y `r6` dentro.
 
-**Optional**
+**3. Pásalo a la consola.** Copia la carpeta `Cyberpunk2077` (memoria interna o microSD; ext4 funciona) y
+`VorteX2077-aarch64.AppImage`. Dale permisos de ejecución: `chmod +x VorteX2077-aarch64.AppImage`.
 
-- `Lossless.dll` from your own installation of [Lossless Scaling](https://store.steampowered.com/app/993090/)
-  (Steam), for LSFG frame generation. Choose it on the launcher's **GRAPHICS** tab. It is copied into the app's
-  private storage and never leaves the phone. The game's MetalFX frame generation works without it.
-- Vulkan driver packages (Mesa Turnip builds in the adrenotools `.zip` format), installed on the **GRAPHICS** tab.
+**4. Primer arranque.** Ejecuta la AppImage una vez: crea `~/.config/vortex-2077/config.ini`. Pon en `game_dir` la
+ruta de la carpeta que contiene `Cyberpunk2077.app` (por defecto `~/Games/Cyberpunk2077`; **no uses `/tmp`**). Vuelve a
+abrirla: la primera vez compila muchos shaders y tarda bastante; las siguientes usan la caché.
 
-## Install and run
+**5. Modo juego de Steam:** añade la AppImage como juego que no es de Steam.
 
-1. Build the APK (below), or take one from the releases if there are any. Install it on the phone.
-2. Copy the game folder to `/sdcard/cyport-android/game`, or to another folder that you then choose on the
-   **SYSTEM** tab.
-3. On the **SYSTEM** tab, grant *All files access*. The runtime needs it to read the game files and write logs.
-4. Tap **Start** on the **GAME** tab. The first start compiles a large number of shaders. Later starts reuse the
-   cache.
+**Idioma:** en el juego, *Ajustes → Idioma*, elige texto y voces en Español (España).
 
-Before a start, the launcher checks the game folder against the files of a complete 2.5.0 install: names and sizes,
-not contents. It also checks again each time you return to the launcher. If a file is missing or has the wrong size
-(a copy cut short, or another game version), a red box above **Start** says so, and the game does not start. Tap the
-box to see the list of files, grouped by folder. **Check** on the **SYSTEM** tab runs the same check. Phantom Liberty
-and the voice-over languages are optional: only those that are installed are checked, and the game needs at least
-one voice-over language. `tools/game_manifest.py` writes the list from a complete game folder.
+### Controles
 
-Logs go to the `logs` subfolder of the game folder, for example `/sdcard/cyport-android/game/logs`. The **LOGS** tab
-shows the latest one and can share it. Please attach the log when you report a problem.
+- Mando de la consola (el juego lo ve como un mando de Apple con perfil extendido), teclado y ratón. La pantalla
+  táctil funciona como ratón en los menús.
+- **Select + Start durante 1,5 s:** salir guardando la caché de shaders.
 
-## Building
+### Ajustes
 
-The build does not use Gradle. `tools/build_apk.py` calls the Android tools directly: `clang++` from the NDK for the
-native runtime, `kotlinc` and `d8` for the launcher, then `aapt2`, `zipalign` and `apksigner`. Before building, it
-checks for each tool it needs and downloads any that are missing.
+Todo está en `~/.config/vortex-2077/config.ini` (se crea comentado la primera vez):
 
-### Quick start
+| Clave | Qué hace |
+|---|---|
+| `game_dir` | Carpeta que contiene `Cyberpunk2077.app` |
+| `resolution` | Resolución que ve el juego (`auto` o p. ej. `1280x720`; se escala a la pantalla) |
+| `upscaler` | Escalado final: `bilinear`, `fsr` o `sgsr` |
+| `fps_limit` | Límite de FPS (`0` = sin límite) |
+| `ram_mb` | Memoria que el juego cree que hay; bájala si el sistema cierra el juego |
+| `shader_warmup` | Compila los shaders conocidos antes de jugar (menos tirones) |
+| `lsfg_dll`, `frame_gen` | Generación de fotogramas LSFG con **tu propio** `Lossless.dll` de Lossless Scaling |
+| `tu_debug` | Opciones avanzadas de Mesa Turnip |
 
-Windows:
+Línea de comandos: `--game`, `--resolution`, `--upscaler`, `--fps-limit`, `--frame-gen`, `--lsfg-dll`, `--ram-mb`,
+`--windowed`, `--compile-shaders`, `--debug-log`, `--version`. Logs en `~/.local/share/vortex-2077/logs/`.
 
-```powershell
-.\build.bat
+### Compilar
+
+Desde Ubuntu 24.04 ARM64 (o en cruzado desde x86-64, ver `linux/cmake/aarch64-linux-gnu-clang.cmake`):
+
+```
+sudo apt install clang lld cmake ninja-build libc++-18-dev libc++abi-18-dev libunwind-18-dev libsdl2-dev libvulkan-dev squashfs-tools
+cmake -S linux -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+ninja -C build
+linux/tests/run_tests_qemu.sh            # pruebas del runtime (nativas en ARM64)
+RUNTIME=runtime-aarch64 linux/packaging/make_appimage.sh
 ```
 
-Linux / macOS (Python 3.9+ must be on `PATH`):
+Detalles técnicos y lo que conviene vigilar en la consola: [`linux/NOTES-ODIN.md`](linux/NOTES-ODIN.md).
 
-```sh
-./build.sh
-```
+---
 
-The APK is written to `work/CyPort-Android.apk`.
+## English
 
-### Modes
+**VorteX 2077** is a fork of [CyPort-Android](https://github.com/K1rAQu/CyPort-Android) by **K1rAQu**, ported to
+**Linux ARM64 (ArmadaOS on the AYN Odin 3)**. It runs the **macOS Apple-silicon build** of Cyberpunk 2077 natively on
+ARM64, without CPU emulation. CyPort-Android's runtime (Mach-O loader, Darwin/Objective-C/Apple frameworks, Metal →
+Vulkan) is used as is; the Android launcher, window, audio and driver loading are replaced by an SDL2 frontend, an SDL2
+Vulkan surface (Wayland/X11/gamescope), AAudio on SDL2 and the system's Mesa Turnip. A daily GitHub workflow merges
+CyPort-Android, builds, runs the runtime tests and publishes a release.
 
-| Command | What it does |
-|---|---|
-| `build.bat` / `./build.sh` | Build `work/CyPort-Android.apk` |
-| `build.bat install` | Build, install over USB (`adb`, USB debugging on) and start the launcher |
-| `build.bat deps` | Only check and download the toolchain |
-| `build.bat clean` | Rebuild every native object (drop the object cache) |
-| `build.bat ludashi` | Also build `work/CyPort-Android-ludashi.apk`, install both and start that one |
+**Status:** experimental; on-device testing in progress.
+**Needs:** Linux ARM64 with glibc ≥ 2.38 and Vulkan; Cyberpunk 2077 **macOS v2.5 from GOG** (your own copy).
 
-The `ludashi` variant is the same app under the package name `com.ludashi.benchmark` (label "CyPort LD"). Some vendor
-firmwares lift their performance limits for known benchmark packages. It installs next to the normal app.
+1. Download the macOS offline installers from GOG (game `.pkg` + all `GameData_*`, optionally Phantom Liberty and
+   language patches) into one folder.
+2. Extract: on Windows run `EXTRAER-CYBERPUNK.bat` from `VorteX2077-Extractor.zip`; on Linux
+   `python3 gog_mac_extract.py install <download dir> <dest>/Cyberpunk2077`.
+3. Copy the `Cyberpunk2077` folder and `VorteX2077-aarch64.AppImage` to the device, `chmod +x` the AppImage, run it
+   once, set `game_dir` in `~/.config/vortex-2077/config.ini`, run it again.
 
-Any further arguments are passed to `tools/build_apk.py`; run `python tools/build_apk.py --help` for the full list. On
-Windows, `nopause` skips the final "press a key".
+Controls: device gamepad, keyboard, mouse; hold Select + Start for 1.5 s to quit.
 
-Every build increases `versionCode` / `versionName` and prints the new version on the first line.
+---
 
-### Dependencies
+## Créditos / Credits
 
-These are used if found, and downloaded into `.deps/` if not:
+- **[K1rAQu](https://github.com/K1rAQu)** — autor de **[CyPort-Android](https://github.com/K1rAQu/CyPort-Android)**
+  (MIT), el runtime sobre el que se construye todo: cargador Mach-O, capa Darwin, runtime de Objective-C, frameworks
+  de Apple, traducción de Metal a Vulkan y los arreglos para el juego. *Author of CyPort-Android, the runtime this
+  project is built on.*
+- **[Thijs Mussig — CyPort](https://github.com/Thijs2004/CyPort)** (MIT) — el proyecto original para iOS que
+  CyPort-Android usa como referencia técnica.
+- **[RedVorteX-TV](https://github.com/RedVorteX-TV)** — port a ArmadaOS, pruebas en la AYN Odin 3 y mantenimiento.
+  *ArmadaOS port, on-device testing and maintenance.*
+- **Claude (Anthropic)** — colaborador: capa de plataforma Linux (ventana SDL2, superficie Vulkan, AAudio sobre SDL2),
+  adaptación a glibc, programa de arranque, empaquetado AppImage, herramientas de extracción de GOG y la actualización
+  automática. *Collaborator: Linux platform layer, glibc port, frontend, packaging, GOG extraction tools and the
+  automatic update workflow.*
+- **Componentes de terceros / Third-party components** (detalle y licencias en
+  [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)): motor de generación de fotogramas LSFG portado de
+  [Bannerlator](https://github.com/The412Banner/bannerlator) (GPL-3.0; créditos a Winlator, lsfg-vk, WinNative y Eden),
+  traductor DXBC → SPIR-V de DXVK (zlib), cabeceras SPIR-V de Khronos, AMD FidelityFX FSR 1 (MIT), Qualcomm Snapdragon
+  GSR 1 y 2 (BSD-3-Clause), LLVM libc++ / libc++abi / libunwind (Apache-2.0 con excepción LLVM), SDL2 (zlib) y Mesa
+  Turnip (MIT, del sistema).
+- Los shaders de Lossless Scaling **no se incluyen**: se leen de tu propio `Lossless.dll`.
 
-| Tool | Looked for in | Downloaded from |
-|---|---|---|
-| Python 3.9+ (Windows only) | `py -3`, `python` | python.org embeddable package (SHA-256 checked) |
-| JDK 17+ | `JAVA_HOME`, Android Studio's bundled JBR, common JDK folders, `PATH` | Eclipse Temurin 21 (Adoptium, SHA-256 checked) |
-| Kotlin compiler 2.x | `KOTLIN_HOME`, Android Studio's Kotlin plugin, `PATH` | JetBrains GitHub release 2.3.10 (SHA-256 checked) |
-| Android SDK: platform-tools, build-tools 36.0.0, platform android-36, NDK r26d | `ANDROID_HOME`, `ANDROID_SDK_ROOT`, the default Android Studio SDK folder | Google's command-line tools (SHA-1 checked), then Google's SDK installer |
+## Licencia / License
 
-- **Android SDK licence.** Before any SDK package is installed, the build shows the
-  [Android SDK terms](https://developer.android.com/studio/terms) and asks you to accept them. Pass `--accept-licenses`
-  only if you have read and accept them, for example on CI. The NDK alone is about 700 MB.
-- `--no-download` never downloads anything. It fails with a hint instead.
-- `CYPORT_DEPS_DIR` moves the download folder somewhere other than `.deps/`.
-- `python tools/toolchain.py` checks (and fetches) the toolchain without building.
+MIT, como CyPort-Android: ver [`LICENSE`](LICENSE). El motor LSFG (`runtime/third_party/lsfg`) es GPL-3.0 y se compila
+como una biblioteca aparte. *MIT like CyPort-Android; the LSFG engine is GPL-3.0 and built as a separate library.*
 
-The APK is signed with a debug key that is created on the first build (`work/debug.keystore`). Keep that file if you
-want to install later builds over earlier ones.
-
-Gradle files exist under `android-app/` for IDE indexing only. They are not used to build and are not maintained.
-
-## Repository layout
-
-| Path | Contents |
-|---|---|
-| `runtime/` | The native runtime (C++20): Mach-O loader, Darwin / libSystem, Objective-C runtime, frameworks, Metal → Vulkan, shader translator, game-specific code |
-| `android-app/` | The launcher, in-game overlay and gamepad (Kotlin), and the JNI bridge |
-| `tools/` | Build scripts and Python analysis tools (Mach-O inspection, export labels, cvar scan, ...) |
-| `tests/`, `probes/` | Test programs built with the NDK and run on the phone over `adb` (Darwin ABI, loader, Objective-C, shader translator), and the device probe |
-| `runtime/third_party/` | The only third-party code: the LSFG engine (GPL-3.0) and DXVK's DXBC translator (zlib) |
-
-## Licence
-
-CyPort-Android's own code is released under the [MIT licence](LICENSE).
-
-The APK also contains third-party code under other licences. The most important is the LSFG frame-generation engine
-in `runtime/third_party/lsfg/`, which is **GPL-3.0**. It is built as a separate library (`libcyp_lsfg.so`) that the
-runtime loads only when needed, and its full source is in this repository. Anyone who distributes the APK must follow
-the GPL-3.0 terms for it. [runtime/third_party/README.md](runtime/third_party/README.md) explains what that means, and
-how to build without it. [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) lists every component
-with its licence. The APK carries the same texts in `assets/licenses/`.
-
-## Disclaimer
-
-CyPort-Android is an unofficial fan project. It is not affiliated with, endorsed by, or supported by CD PROJEKT RED,
-CD PROJEKT S.A., GOG, Apple, Valve, the developers of Lossless Scaling, Qualcomm, AMD or Google. *Cyberpunk 2077* and
-*Phantom Liberty* are trademarks of CD PROJEKT S.A. Other names are trademarks of their respective owners.
-
-The project contains no game code or assets. It is meant for people who own the game and want to play it on their own
-device. Use it at your own risk: it can make the phone very hot, and custom GPU drivers can be unstable.
-
-## Credits
-
-- [CyPort](https://github.com/Thijs2004/CyPort) by Thijs Mussig, the iOS port that showed this was possible and served
-  as the specification.
-- [Bannerlator](https://github.com/The412Banner/bannerlator) and the projects behind it (lsfg-vk, Winlator,
-  WinNative, Eden), for the LSFG engine port.
-- [DXVK](https://github.com/doitsujin/dxvk), whose DXBC → SPIR-V translator the LSFG engine uses.
-- AMD [FidelityFX FSR 1](https://github.com/GPUOpen-Effects/FidelityFX-FSR) and Qualcomm
-  [Snapdragon GSR](https://github.com/SnapdragonStudios/snapdragon-gsr), for the upscalers.
-- [Mesa](https://gitlab.freedesktop.org/mesa/mesa) (Turnip / ir3) and
-  [libadrenotools](https://github.com/bylaws/libadrenotools), as references for the GPU and driver loading.
+Cyberpunk 2077 es una marca de CD PROJEKT S.A. Este proyecto no está afiliado, respaldado ni patrocinado por
+CD PROJEKT RED ni por GOG. *Cyberpunk 2077 is a trademark of CD PROJEKT S.A. This project is not affiliated with,
+endorsed or sponsored by CD PROJEKT RED or GOG.*

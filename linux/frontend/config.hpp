@@ -1,4 +1,4 @@
-// Settings of the Linux frontend: ~/.config/cyberpunk-armada/config.ini (key = value), overridden by the command line.
+// Settings of the Linux frontend: ~/.config/vortex-2077/config.ini (key = value), overridden by the command line.
 #pragma once
 
 #include <cstdint>

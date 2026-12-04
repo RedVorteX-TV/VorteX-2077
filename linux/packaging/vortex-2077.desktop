@@ -1,8 +1,8 @@
 [Desktop Entry]
 Type=Application
-Name=CyberpunkArmada
+Name=VorteX 2077
 Comment=Cyberpunk 2077 (macOS build) on ArmadaOS through the CyPort runtime
-Exec=cyberpunk-armada
-Icon=cyberpunk-armada
+Exec=vortex-2077
+Icon=vortex-2077
 Categories=Game;
 Terminal=false

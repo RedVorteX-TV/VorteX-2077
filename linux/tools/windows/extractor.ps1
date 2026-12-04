@@ -1,4 +1,4 @@
-﻿# CyberpunkArmada - extractor de Cyberpunk 2077 (macOS, GOG) para Windows.
+﻿# VorteX 2077 - extractor de Cyberpunk 2077 (macOS, GOG) para Windows.
 # Lo lanza "EXTRAER-CYBERPUNK.bat". Pregunta dónde está la descarga de GOG y dónde extraer el juego, consigue Python
 # si el equipo no lo tiene (una copia portátil junto a este script: no se instala nada en el sistema) y deja una
 # carpeta Cyberpunk2077 lista para copiar a la consola.
@@ -13,7 +13,7 @@ Add-Type -AssemblyName System.Windows.Forms
 
 $Here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Tool = Join-Path $Here 'gog_mac_extract.py'
-$Title = 'CyberpunkArmada - Extraer Cyberpunk 2077'
+$Title = 'VorteX 2077 - Extraer Cyberpunk 2077'
 $PyVersion = '3.12.10'
 
 function Say($text, $color = 'Gray') { Write-Host $text -ForegroundColor $color }
@@ -82,7 +82,7 @@ function Get-Python {
 # --- Main ------------------------------------------------------------------------------------------------------------
 Clear-Host
 Say '==========================================================' 'Cyan'
-Say '   CyberpunkArmada - Extraer Cyberpunk 2077 (versión Mac)' 'Cyan'
+Say '   VorteX 2077 - Extraer Cyberpunk 2077 (versión Mac)' 'Cyan'
 Say '==========================================================' 'Cyan'
 Say ''
 Say 'Necesitas la versión de macOS 2.5 de GOG ya descargada: los archivos .pkg'
@@ -168,6 +168,6 @@ Say "  $dest" 'Green'
 Say '==========================================================' 'Green'
 Say ''
 Say 'Copia esa carpeta entera a la consola (microSD o memoria interna)'
-Say 'y pon su ruta en game_dir de ~/.config/cyberpunk-armada/config.ini.'
-[void](Show-Box ("¡Listo! Juego extraído en:`n`n{0}`n({1})`n`nCopia esa carpeta a la consola y pon su ruta en game_dir de`n~/.config/cyberpunk-armada/config.ini" -f $dest, (Gib $size)))
+Say 'y pon su ruta en game_dir de ~/.config/vortex-2077/config.ini.'
+[void](Show-Box ("¡Listo! Juego extraído en:`n`n{0}`n({1})`n`nCopia esa carpeta a la consola y pon su ruta en game_dir de`n~/.config/vortex-2077/config.ini" -f $dest, (Gib $size)))
 exit 0

@@ -103,7 +103,7 @@ bool set_key(Settings& s, const std::string& key, const std::string& val) {
 void finish_defaults(Settings& s) {
     const std::string data_home = env_or("XDG_DATA_HOME", home() + "/.local/share");
     if (s.game_root.empty()) s.game_root = home() + "/Games/Cyberpunk2077";
-    if (s.data_dir.empty()) s.data_dir = data_home + "/cyberpunk-armada";
+    if (s.data_dir.empty()) s.data_dir = data_home + "/vortex-2077";
     if (s.log_dir.empty()) s.log_dir = s.data_dir + "/logs";
     while (s.game_root.size() > 1 && s.game_root.back() == '/') s.game_root.pop_back();
 }
@@ -111,7 +111,7 @@ void finish_defaults(Settings& s) {
 }  // namespace
 
 std::string default_config_path() {
-    return env_or("XDG_CONFIG_HOME", home() + "/.config") + "/cyberpunk-armada/config.ini";
+    return env_or("XDG_CONFIG_HOME", home() + "/.config") + "/vortex-2077/config.ini";
 }
 
 void load_config(const std::string& path, Settings& s) {
@@ -203,7 +203,7 @@ void write_config_if_missing(const std::string& path, const Settings& s) {
     std::FILE* f = std::fopen(path.c_str(), "w");
     if (!f) return;
     std::fprintf(f,
-                 "# CyberpunkArmada settings (Cyberpunk 2077 macOS build on ArmadaOS)\n"
+                 "# VorteX 2077 settings (Cyberpunk 2077 macOS build on ArmadaOS)\n"
                  "# Folder that holds Cyberpunk2077.app\n"
                  "game_dir = %s\n"
                  "data_dir = %s\n"

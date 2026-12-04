@@ -1,7 +1,9 @@
-# Notas técnicas para seguir el port en la Odin (Claude de ArmadaOS)
+# VorteX 2077 — notas técnicas para seguir el port en la Odin (Claude de ArmadaOS)
 
-Rama `armadaos` sobre CyPort-Android `c5a7c5f` (0.1.266+, 4 dic 2026). Objetivo: mantener el runtime de upstream casi intacto
-para poder traer sus versiones nuevas (`git fetch upstream && git merge`) con pocos conflictos.
+Repo `RedVorteX-TV/VorteX-2077`, fork de K1rAQu/CyPort-Android (base 0.1.266). Objetivo: mantener el runtime de upstream casi
+intacto para traer sus versiones nuevas con pocos conflictos. `.github/workflows/build.yml` lo hace cada día: fusiona
+CyPort-Android, compila en un runner ARM64, pasa las pruebas, empaqueta y publica una release. Si la fusión choca o algo
+falla, se para sin publicar. `README.md` se conserva siempre (driver de fusión `ours` en `.gitattributes`).
 
 ## Cambios en `runtime/` (pequeños, todos con `#if`)
 
@@ -25,7 +27,7 @@ con `VK_ICD_FILENAMES` / `VK_DRIVER_FILES`.
 
 ## Comprobado aquí (x86-64 + qemu-aarch64)
 
-- Compila y enlaza todo (`cyberpunk-armada` + `libcyp_lsfg.so`).
+- Compila y enlaza todo (`vortex-2077` + `libcyp_lsfg.so`).
 - `linux/tests/run_tests_qemu.sh`: pasan las pruebas de upstream del cargador Mach-O (TLS, unwind, dylibs), de la capa
   Darwin y de ObjC + libc++ + frameworks con glibc.
 - Con Xvfb + lavapipe: crea la ventana SDL (X11), la superficie, el dispositivo, la swapchain, inicializa la capa Metal
@@ -66,7 +68,7 @@ llvm-libunwind-static SDL2-devel vulkan-headers squashfs-tools` (en una distrobo
 ```
 cmake -S linux -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 ninja -C build
-./build/cyberpunk-armada --game /ruta/al/juego --debug-log
+./build/vortex-2077 --game /ruta/al/juego --debug-log
 ```
 
 ## Pendiente / ideas

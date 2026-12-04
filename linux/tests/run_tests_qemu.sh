@@ -5,15 +5,17 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 BUILD="${BUILD:-$ROOT/build}"
-WORK="$ROOT/work/linux_tests"
+WORK="${WORK:-$ROOT/build/linux_tests}"
 RT="$ROOT/runtime"
 T="$ROOT/tests"
 if [ "$(uname -m)" = "aarch64" ]; then QEMU="${QEMU-}"; TARGET=""; else QEMU="${QEMU-qemu-aarch64 -L /}"; TARGET="--target=aarch64-linux-gnu"; fi
-SDL_CFG="$ROOT/linux/cmake/sdl2-config-aarch64"
+# Cross builds use the copied SDL2 config header; a native ARM64 build has the system's.
+SDL_INC=()
+[ -n "$TARGET" ] && SDL_INC=(-I"$ROOT/linux/cmake/sdl2-config-aarch64" -I/usr/include/SDL2)
 CXX=(clang++ $TARGET -fuse-ld=lld -stdlib=libc++ -std=c++20 -O2 -march=armv8.2-a+lse+rcpc -DCYP_LINUX=1 -DNDEBUG
-     -I"$RT" -I"$ROOT/linux" -I"$ROOT/linux/compat" -I"$SDL_CFG" -I/usr/include/SDL2 -w)
+     -I"$RT" -I"$ROOT/linux" -I"$ROOT/linux/compat" "${SDL_INC[@]}" -w)
 LINK=(-nostdlib++ --unwindlib=none -Wl,-Bstatic -lc++ -lc++abi -lunwind -Wl,-Bdynamic -ldl -lpthread -lm)
-SDL_LIB="$(ls /usr/lib/aarch64-linux-gnu/libSDL2-2.0.so.0 2>/dev/null || echo -lSDL2)"
+SDL_LIB="$(ls /usr/lib/aarch64-linux-gnu/libSDL2-2.0.so.0 2>/dev/null || echo -lSDL2-2.0)"
 MACHO=(clang --target=arm64-apple-macos15 -O2 -fPIC -ffreestanding)
 LD64=(ld64.lld -arch arm64 -platform_version macos 15.0 15.0)
 command -v ld64.lld >/dev/null || LD64=(ld64.lld-18 -arch arm64 -platform_version macos 15.0 15.0)
