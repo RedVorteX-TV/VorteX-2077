@@ -9,6 +9,8 @@ only uses the Python standard library, so it runs on ArmadaOS, any Linux and Win
   gog_mac_extract.py info    INSTALLER.pkg              list the XAR entries and show the install scripts
   gog_mac_extract.py extract INSTALLER.pkg OUT_DIR      unpack Scripts and Payload into OUT_DIR
   gog_mac_extract.py join    DOWNLOAD_DIR OUT_DIR       join GameData_N_xx pieces into OUT_DIR/GameData_N
+  gog_mac_extract.py install DOWNLOAD_DIR OUT_DIR       install every .pkg of DOWNLOAD_DIR (game, DLC, language
+                                                        patches) into OUT_DIR as GOG's postinstall does
 """
 from __future__ import annotations
 
@@ -178,8 +180,9 @@ def safe_join(base: Path, name: str) -> Path:
     return p
 
 
-def cpio_extract(r: Reader, out: Path, verbose: bool = False) -> int:
-    """odc (070707) and newc (070701/070702) cpio. Returns the number of files written."""
+def cpio_extract(r: Reader, out: Path, verbose: bool = False, rename=None, progress=None) -> int:
+    """odc (070707) and newc (070701/070702) cpio. Returns the number of files written.
+    rename(name) -> relative path to write it at, or None to skip the entry."""
     count = 0
     while True:
         magic = r.peek(6)
@@ -206,6 +209,18 @@ def cpio_extract(r: Reader, out: Path, verbose: bool = False) -> int:
         if name == "TRAILER!!!":
             return count
         kind = mode & 0o170000
+        if rename is not None:
+            new = rename(name)
+            if new is None:
+                left = filesize
+                while left:
+                    b = r.read(min(CHUNK, left))
+                    if not b:
+                        raise SystemExit(f"{name}: archive ends early")
+                    left -= len(b)
+                r.read(pad_data)
+                continue
+            name = new
         dest = safe_join(out, name) if name not in (".", "") else out
         if kind == 0o040000:
             dest.mkdir(parents=True, exist_ok=True)
@@ -235,6 +250,8 @@ def cpio_extract(r: Reader, out: Path, verbose: bool = False) -> int:
                         raise SystemExit(f"{name}: archive ends early")
                     o.write(b)
                     left -= len(b)
+                    if progress:
+                        progress(len(b))
             try:
                 os.chmod(dest, mode & 0o777 | 0o200)
             except OSError:
@@ -348,14 +365,119 @@ def cmd_join(src: Path, out: Path) -> None:
             print(f"  starts with {i.read(8)!r}")
 
 
+# --- install: what GOG's postinstall does, without macOS ------------------------------------------------------------
+
+def pkg_order(p: Path) -> tuple[int, str]:
+    n = p.name.lower()
+    if n.startswith("dlc_"):
+        return (1, n)
+    if "language_patch" in n or "language" in n:
+        return (2 if "phantom" not in n else 3, n)
+    return (0, n)
+
+
+class Progress:
+    def __init__(self, total: int):
+        import time
+        self.total, self.done, self.t0, self.last, self.time = max(1, total), 0, time.time(), 0.0, time.time
+
+    def __call__(self, n: int) -> None:
+        self.done += n
+        now = self.time()
+        if now - self.last >= 5:
+            self.last = now
+            el = now - self.t0
+            rate = self.done / el if el > 0 else 0
+            eta = (self.total - self.done) / rate if rate > 0 else 0
+            print(f"  {self.done / 2**30:7.1f} / {self.total / 2**30:.1f} GiB  "
+                  f"({100 * self.done / self.total:5.1f} %, {rate / 2**20:6.1f} MiB/s, quedan ~{eta / 60:.0f} min)",
+                  flush=True)
+
+
+def cmd_install(src: Path, out: Path) -> None:
+    pkgs = sorted(src.glob("*.pkg"), key=pkg_order)
+    if not pkgs:
+        raise SystemExit(f"no .pkg files in {src}")
+    parts = sorted(src.glob("GameData_*_*"))
+    need = sum(p.stat().st_size for p in pkgs) + sum(p.stat().st_size for p in parts)
+    out.mkdir(parents=True, exist_ok=True)
+    free = shutil.disk_usage(out).free
+    print(f"Paquetes: {', '.join(p.name for p in pkgs)}")
+    print(f"Trozos GameData: {len(parts)}")
+    print(f"Espacio necesario ~{need / 2**30:.0f} GiB, libre en destino {free / 2**30:.0f} GiB")
+    if free < need * 1.02:
+        raise SystemExit("No hay espacio suficiente en el destino.")
+    prog = Progress(need)
+    support_dir = out / "_gog_support"
+    post_scripts: list[str] = []
+
+    def rename(name: str):
+        n = name[2:] if name.startswith("./") else name
+        if n.startswith("payload/"):
+            return n[len("payload/"):]
+        if n == "payload":
+            return "."
+        if n.startswith("support/"):
+            return "_gog_support/" + n[len("support/"):]
+        if n == "postinstall":
+            return "_gog_support/postinstall-" + current[0]
+        return None
+
+    current = [""]
+    for pkg in pkgs:
+        current[0] = pkg.stem
+        print(f"\n== {pkg.name}", flush=True)
+        with open(pkg, "rb") as f:
+            entries, _ = read_xar(f)
+            scripts = [e for e in entries if e.kind == "file" and Path(e.path).name == "Scripts"]
+            payload = [e for e in entries if e.kind == "file" and Path(e.path).name == "Payload"]
+            for e in scripts + payload:
+                r = decoded(xar_stream(f, e))
+                n = cpio_extract(r, out, rename=rename, progress=prog)
+                resolve_pending_links()
+                print(f"  {e.path}: {n} archivos", flush=True)
+        post = out / "_gog_support" / f"postinstall-{pkg.stem}"
+        if post.exists():
+            post_scripts.append(post.read_text("utf-8", "replace"))
+            # cat "${pkgpath}"/GameData_N_* > "${gog_full_path}/<file>"
+            for m in re.finditer(r'cat\s+"\$\{pkgpath\}"/(GameData_\d+)_\*\s*>\s*"\$\{gog_full_path\}/([^"]+)"',
+                                 post.read_text("utf-8", "replace")):
+                group, rel = m.group(1), m.group(2)
+                pieces = sorted(src.glob(f"{group}_*"))
+                if not pieces:
+                    raise SystemExit(f"faltan los trozos {group}_* en {src}")
+                dest = safe_join(out, rel)
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                print(f"  {group} ({len(pieces)} trozos) -> {rel}", flush=True)
+                with open(dest, "wb") as o:
+                    for piece in pieces:
+                        with open(piece, "rb") as i:
+                            while True:
+                                b = i.read(CHUNK)
+                                if not b:
+                                    break
+                                o.write(b)
+                                prog(len(b))
+    extra = sorted(p for p in support_dir.glob("*.sh")) if support_dir.exists() else []
+    if extra:
+        print("\nAVISO: el instalador trae scripts de soporte que no se han ejecutado:")
+        for p in extra:
+            print(f"  {p}")
+    exe = out / "Cyberpunk2077.app" / "Contents" / "MacOS" / "Cyberpunk2077"
+    print(f"\nListo: {out}")
+    print("Ejecutable del juego: " + ("OK" if exe.exists() else "NO ENCONTRADO"))
+
+
 def main(argv: list[str]) -> int:
-    if len(argv) < 3 or argv[1] not in ("info", "extract", "join"):
+    if len(argv) < 3 or argv[1] not in ("info", "extract", "join", "install"):
         print(__doc__)
         return 2
     if argv[1] == "info":
         cmd_info(Path(argv[2]))
     elif argv[1] == "extract" and len(argv) >= 4:
         cmd_extract(Path(argv[2]), Path(argv[3]))
+    elif argv[1] == "install" and len(argv) >= 4:
+        cmd_install(Path(argv[2]), Path(argv[3]))
     elif argv[1] == "join" and len(argv) >= 4:
         cmd_join(Path(argv[2]), Path(argv[3]))
     else:
