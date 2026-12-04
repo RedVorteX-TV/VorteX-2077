@@ -214,10 +214,17 @@ def cpio_extract(r: Reader, out: Path, verbose: bool = False) -> int:
             dest.parent.mkdir(parents=True, exist_ok=True)
             if dest.is_symlink() or dest.exists():
                 dest.unlink()
-            try:
-                os.symlink(target, dest)
-            except OSError:  # Windows without symlink rights: keep the link as a small text file
-                dest.write_text(target)
+            made = False
+            if os.name != "nt" and not os.environ.get("GOG_NO_SYMLINKS"):
+                try:
+                    os.symlink(target, dest)
+                    made = True
+                except OSError:
+                    pass
+            if not made:
+                # Windows (NTFS links do not survive a copy to Linux): resolved into a real copy once the whole
+                # archive is out (the target may come later in the archive).
+                PENDING_LINKS.append((dest, target))
         elif kind == 0o100000:
             dest.parent.mkdir(parents=True, exist_ok=True)
             left = filesize
@@ -240,12 +247,36 @@ def cpio_extract(r: Reader, out: Path, verbose: bool = False) -> int:
         r.read(pad_data)
 
 
+PENDING_LINKS: list[tuple[Path, str]] = []
+
+
+def resolve_pending_links() -> None:
+    """Replaces each symbolic link that could not be created by a copy of what it points to."""
+    for _ in range(8):  # links to links: a few passes
+        left = []
+        for dest, target in PENDING_LINKS:
+            src = (dest.parent / target).resolve()
+            if src.is_dir():
+                shutil.copytree(src, dest, dirs_exist_ok=True)
+            elif src.is_file():
+                shutil.copy2(src, dest)
+            else:
+                left.append((dest, target))
+        if len(left) == len(PENDING_LINKS):
+            break
+        PENDING_LINKS[:] = left
+    for dest, target in PENDING_LINKS:
+        print(f"warning: link {dest} -> {target} points to nothing in the archive", file=sys.stderr)
+    PENDING_LINKS.clear()
+
+
 def unpack_entry(f: BinaryIO, e: XarEntry, out: Path) -> None:
     out.mkdir(parents=True, exist_ok=True)
     r = decoded(xar_stream(f, e))
     head = r.peek(6)
     if head[:5] in (b"07070",):
         n = cpio_extract(r, out, verbose=e.size < (64 << 20))
+        resolve_pending_links()
         print(f"{e.path}: {n} files -> {out}")
     else:
         dest = out / Path(e.path).name
