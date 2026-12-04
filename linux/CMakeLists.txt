@@ -89,13 +89,14 @@ add_executable(vortex-2077
     "${LINUX_DIR}/frontend/config.cpp"
     "${LINUX_DIR}/frontend/input_map.cpp"
     "${LINUX_DIR}/frontend/game_picker.cpp"
+    "${LINUX_DIR}/frontend/updater.cpp"
 )
 target_include_directories(vortex-2077 PRIVATE "${RUNTIME_DIR}" "${LINUX_DIR}" "${LINUX_DIR}/compat")
 if(CYP_SDL2_EXTRA_INCLUDE)
     target_include_directories(vortex-2077 PRIVATE "${CYP_SDL2_EXTRA_INCLUDE}")
 endif()
 target_compile_definitions(vortex-2077 PRIVATE ${CYP_COMMON_DEFS})
-set_source_files_properties("${LINUX_DIR}/frontend/main.cpp" PROPERTIES
+set_source_files_properties("${LINUX_DIR}/frontend/main.cpp" "${LINUX_DIR}/frontend/updater.cpp" PROPERTIES
     COMPILE_DEFINITIONS "VX_VERSION=\"${CYP_VERSION}\";CYPORT_VERSION=\"${CYPORT_VERSION}\"")
 target_compile_options(vortex-2077 PRIVATE
     $<$<COMPILE_LANGUAGE:CXX>:-std=c++20 -stdlib=libc++>

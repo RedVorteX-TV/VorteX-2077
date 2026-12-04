@@ -27,6 +27,7 @@
 #include "frameworks/frameworks_core.hpp"
 #include "frontend/config.hpp"
 #include "frontend/game_picker.hpp"
+#include "frontend/updater.hpp"
 #include "frontend/input_map.hpp"
 #include "game/cp2077_runner.hpp"
 #include "graphics/framegen/lsfg_host.hpp"
@@ -114,7 +115,9 @@ void print_usage() {
         "  --windowed          window instead of fullscreen\n"
         "  --compile-shaders   build the recorded pipelines into the cache and exit\n"
         "  --config FILE       settings file (default ~/.config/vortex-2077/config.ini)\n"
-        "  --debug-log         verbose log\n");
+        "  --debug-log         verbose log\n"
+        "  --no-update-check   do not look for a new version on GitHub\n"
+        "  --version           print the version\n");
 }
 
 }  // namespace
@@ -158,6 +161,9 @@ int main(int argc, char** argv) {
         return 1;
     }
     SDL_SetHint(SDL_HINT_GAMECONTROLLER_USE_BUTTON_LABELS, "0");  // positional A/B/X/Y like a GCController
+
+    // A newer release on GitHub: offered before anything else (does not return when it updates and restarts).
+    if (s.check_updates && !s.compile_shaders_only) cyport::lnx::check_for_update(argc, argv);
 
     // Without the game there is nothing to run. Not where the settings say: look for it (home, ~/Games, SD cards,
     // USB drives), then ask with a folder dialog; the answer is saved in the settings file.

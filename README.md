@@ -80,6 +80,11 @@ veces. La primera partida compila muchos shaders y tarda bastante; luego se usa 
 
 **5. Modo juego de Steam:** añade la AppImage como juego que no es de Steam.
 
+**Actualizaciones:** al abrirse, la AppImage mira si hay una versión nueva en GitHub. Si la hay, te pregunta; si dices
+que sí, se descarga, se comprueba y se pone en el lugar de la actual con el mismo nombre, y se vuelve a abrir ya
+actualizada. No tienes que hacer nada más (ni renombrar ni volver a crear el acceso de Steam). Se puede desactivar con
+`check_updates = false`.
+
 **Idioma:** en el juego, *Ajustes → Idioma*, elige texto y voces en Español (España).
 
 ### Controles
@@ -102,9 +107,10 @@ Todo está en `~/.config/vortex-2077/config.ini` (se crea comentado la primera v
 | `shader_warmup` | Compila los shaders conocidos antes de jugar (menos tirones) |
 | `lsfg_dll`, `frame_gen` | Generación de fotogramas LSFG con **tu propio** `Lossless.dll` de Lossless Scaling |
 | `tu_debug` | Opciones avanzadas de Mesa Turnip |
+| `check_updates` | Buscar versiones nuevas al abrir (`true` / `false`) |
 
 Línea de comandos: `--game`, `--resolution`, `--upscaler`, `--fps-limit`, `--frame-gen`, `--lsfg-dll`, `--ram-mb`,
-`--windowed`, `--compile-shaders`, `--debug-log`, `--version`. Logs en `~/.local/share/vortex-2077/logs/`.
+`--windowed`, `--compile-shaders`, `--debug-log`, `--no-update-check`, `--version`. Logs en `~/.local/share/vortex-2077/logs/`.
 
 ### Compilar
 
@@ -142,7 +148,9 @@ CyPort-Android, builds, runs the runtime tests and publishes a release.
    it. It finds the game in your home folder, `~/Games`, SD cards or USB drives, or asks for the folder with a dialog
    and remembers it.
 
-Controls: device gamepad, keyboard, mouse; hold Select + Start for 1.5 s to quit.
+Controls: device gamepad, keyboard, mouse; hold Select + Start for 1.5 s to quit. The AppImage checks GitHub for a
+newer release at start and, if you accept, replaces itself in place and restarts (`check_updates = false` to turn it
+off).
 
 ---
 

@@ -32,6 +32,7 @@ struct Settings {
     uint32_t fg_flow = 50;
     bool fg_performance = true;
     bool debug_log = false;
+    bool check_updates = true;  // look for a newer release on GitHub at start
 };
 
 std::string default_config_path();
