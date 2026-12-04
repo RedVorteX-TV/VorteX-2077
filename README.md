@@ -112,13 +112,6 @@ Todo está en `~/.config/vortex-2077/config.ini` (se crea comentado la primera v
 Línea de comandos: `--game`, `--resolution`, `--upscaler`, `--fps-limit`, `--frame-gen`, `--lsfg-dll`, `--ram-mb`,
 `--windowed`, `--compile-shaders`, `--debug-log`, `--no-update-check`, `--version`. Logs en `~/.local/share/vortex-2077/logs/`.
 
-### Contador de FPS para grabar (plugin de Decky)
-
-`VorteX-FPS.zip` (en las releases) es un plugin de Decky que cambia el overlay de rendimiento de Steam por un contador
-de FPS grande, con tamaño, posición y fondo ajustables, para que se lea bien en las grabaciones. Sirve para cualquier
-juego. Instálalo en Decky → Ajustes → Desarrollador → *Instalar plugin desde ZIP*, actívalo en su panel y pon el
-overlay de rendimiento de Steam en el nivel 1 o superior.
-
 ### Compilar
 
 Desde Ubuntu 24.04 ARM64 (o en cruzado desde x86-64, ver `linux/cmake/aarch64-linux-gnu-clang.cmake`):

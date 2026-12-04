@@ -71,10 +71,6 @@ jobs:
             exit 1
           fi
 
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-
       - name: Install build tools
         run: |
           sudo apt-get update -qq
@@ -100,7 +96,6 @@ jobs:
             https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-aarch64
           RUNTIME=build/runtime-aarch64 OUT=build/VorteX2077-aarch64.AppImage linux/packaging/make_appimage.sh
           OUT=build/VorteX2077-Extractor.zip linux/packaging/make_extractor_zip.sh
-          OUT=build/VorteX-FPS.zip linux/packaging/make_decky_zip.sh
           cp linux/tools/gog_mac_extract.py build/
           ver=$(sed -n 's/^VorteX 2077 \([^ ]*\) .*/\1/p' build/version.txt)
           cyport=$(sed -n 's/.*(CyPort-Android \([^)]*\)).*/\1/p' build/version.txt)
@@ -125,11 +120,10 @@ jobs:
           - \`VorteX2077-aarch64.AppImage\`: the game runtime for ArmadaOS / Linux ARM64.
           - \`VorteX2077-Extractor.zip\`: Windows tool that prepares the game from GOG's macOS installers.
           - \`gog_mac_extract.py\`: the same extractor for Linux (\`python3 gog_mac_extract.py install <download> <dest>\`).
-          - \`VorteX-FPS.zip\`: Decky plugin with a big FPS counter for recordings (Decky → Developer → Install plugin from ZIP).
 
           Needs your own copy of Cyberpunk 2077 for macOS v2.5 from GOG. CyPort-Android changes:
           https://github.com/K1rAQu/CyPort-Android/releases
           EOF
           gh release create "$tag" --target "$(git rev-parse HEAD)" --title "VorteX 2077 ${{ steps.pkg.outputs.version }}" \
             --notes-file build/notes.md \
-            build/VorteX2077-aarch64.AppImage build/VorteX2077-Extractor.zip build/gog_mac_extract.py build/VorteX-FPS.zip
+            build/VorteX2077-aarch64.AppImage build/VorteX2077-Extractor.zip build/gog_mac_extract.py
