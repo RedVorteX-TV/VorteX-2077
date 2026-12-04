@@ -1,0 +1,11 @@
+{
+  "name": "VorteX FPS",
+  "author": "RedVorteX-TV",
+  "flags": ["_root"],
+  "api_version": 1,
+  "publish": {
+    "tags": ["fps", "overlay", "mangohud", "recording"],
+    "description": "Contador de FPS grande en el modo juego de Steam, pensado para grabar vídeos. Big, recording-friendly FPS counter for Steam's game mode.",
+    "image": "https://opengraph.githubassets.com/1/RedVorteX-TV/VorteX-2077"
+  }
+}
