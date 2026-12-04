@@ -108,6 +108,24 @@ $all = @(Get-ChildItem -LiteralPath $src -File | Where-Object { $_.Name -like '*
 $total = ($all | Measure-Object Length -Sum).Sum
 Say "   $src" 'Gray'
 foreach ($p in $pkgs) { Say ("   - {0}  ({1})" -f $p.Name, (Gib $p.Length)) 'Gray' }
+# What will be installed, in the order it is applied: game, Phantom Liberty, then every language patch found.
+$hasPL = [bool]($pkgs | Where-Object { $_.Name -like 'dlc_*phantom*' })
+$langs = @($pkgs | Where-Object { $_.Name -match 'language_patch' })
+Say ''
+Say '   Se instalará:' 'White'
+Say '   + Juego base' 'Green'
+if ($hasPL) { Say '   + Phantom Liberty' 'Green' }
+foreach ($l in $langs) {
+    $bare = $l.Name -replace 'phantom_liberty_', ''
+    $lang = if ($bare -match '_([a-z]+(?:_[a-z]+)?)_language_patch') { $Matches[1] -replace '_', ' ' } else { $l.Name }
+    $what = if ($l.Name -match 'phantom') { "Parche de idioma de Phantom Liberty: $lang" } else { "Parche de idioma: $lang" }
+    if ($l.Name -match 'phantom' -and -not $hasPL) {
+        Say "   ! $what (no está Phantom Liberty: no tendrá efecto)" 'Yellow'
+    } else {
+        Say "   + $what" 'Green'
+    }
+}
+if ($langs.Count -eq 0) { Say '   (Sin parches de idioma: el juego tendrá voces en inglés y textos en todos los idiomas)' 'Yellow' }
 Say ("   - {0} archivos GameData_*" -f @($all | Where-Object { $_.Name -like 'GameData_*' }).Count) 'Gray'
 Say ("   Total descarga: {0}" -f (Gib $total)) 'Gray'
 if (-not ($pkgs | Where-Object { $_.Name -like 'dlc_*phantom*' })) {
