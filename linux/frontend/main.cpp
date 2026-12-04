@@ -26,6 +26,7 @@
 #include "core/logger.hpp"
 #include "frameworks/frameworks_core.hpp"
 #include "frontend/config.hpp"
+#include "frontend/game_picker.hpp"
 #include "frontend/input_map.hpp"
 #include "game/cp2077_runner.hpp"
 #include "graphics/framegen/lsfg_host.hpp"
@@ -158,20 +159,24 @@ int main(int argc, char** argv) {
     }
     SDL_SetHint(SDL_HINT_GAMECONTROLLER_USE_BUTTON_LABELS, "0");  // positional A/B/X/Y like a GCController
 
-    // Without the game there is nothing to run: say where it was looked for (also visible in Steam's gaming mode,
-    // where nobody reads stdout).
+    // Without the game there is nothing to run. Not where the settings say: look for it (home, ~/Games, SD cards,
+    // USB drives), then ask with a folder dialog; the answer is saved in the settings file.
     {
         const std::string exe = s.game_root + "/Cyberpunk2077.app/Contents/MacOS/Cyberpunk2077";
         struct stat st{};
         if (::stat(exe.c_str(), &st) != 0) {
-            const std::string msg =
-                "No se encuentra el juego / Game not found:\n\n" + exe +
-                "\n\nPon la carpeta que contiene Cyberpunk2077.app en game_dir de\n"
-                "Set game_dir (the folder that holds Cyberpunk2077.app) in\n\n" + cfg_path;
-            std::fprintf(stderr, "%s\n", msg.c_str());
-            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "VorteX 2077", msg.c_str(), nullptr);
-            SDL_Quit();
-            return 1;
+            std::string root = cyport::lnx::resolve_game_root(s.game_root);
+            if (root.empty()) root = cyport::lnx::find_game_root_automatically();
+            if (root.empty()) root = cyport::lnx::ask_for_game_root(s.game_root);
+            if (root.empty()) {
+                std::fprintf(stderr, "Game not found: set game_dir (the folder that holds Cyberpunk2077.app) in %s\n",
+                             cfg_path.c_str());
+                SDL_Quit();
+                return 1;
+            }
+            std::printf("Game found: %s (saved in %s)\n", root.c_str(), cfg_path.c_str());
+            s.game_root = root;
+            cyport::lnx::save_game_dir(cfg_path, root);
         }
     }
 

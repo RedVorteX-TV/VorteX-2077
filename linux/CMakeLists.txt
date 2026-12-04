@@ -88,6 +88,7 @@ add_executable(vortex-2077
     "${LINUX_DIR}/frontend/main.cpp"
     "${LINUX_DIR}/frontend/config.cpp"
     "${LINUX_DIR}/frontend/input_map.cpp"
+    "${LINUX_DIR}/frontend/game_picker.cpp"
 )
 target_include_directories(vortex-2077 PRIVATE "${RUNTIME_DIR}" "${LINUX_DIR}" "${LINUX_DIR}/compat")
 if(CYP_SDL2_EXTRA_INCLUDE)

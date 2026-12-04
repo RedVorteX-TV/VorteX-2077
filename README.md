@@ -73,9 +73,10 @@ Sale una carpeta `Cyberpunk2077` con `Cyberpunk2077.app`, `archive`, `engine` y 
 **3. Pásalo a la consola.** Copia la carpeta `Cyberpunk2077` (memoria interna o microSD; ext4 funciona) y
 `VorteX2077-aarch64.AppImage`. Dale permisos de ejecución: `chmod +x VorteX2077-aarch64.AppImage`.
 
-**4. Primer arranque.** Ejecuta la AppImage una vez: crea `~/.config/vortex-2077/config.ini`. Pon en `game_dir` la
-ruta de la carpeta que contiene `Cyberpunk2077.app` (por defecto `~/Games/Cyberpunk2077`; **no uses `/tmp`**). Vuelve a
-abrirla: la primera vez compila muchos shaders y tarda bastante; las siguientes usan la caché.
+**4. Primer arranque.** Abre la AppImage. Busca el juego sola en tu carpeta personal, en `~/Games` y en las tarjetas
+microSD y discos USB; si no lo encuentra, te pide la carpeta con una ventana (elige la que contiene
+`Cyberpunk2077.app`; **no uses `/tmp`**). La ruta se guarda en `~/.config/vortex-2077/config.ini` para las siguientes
+veces. La primera partida compila muchos shaders y tarda bastante; luego se usa la caché.
 
 **5. Modo juego de Steam:** añade la AppImage como juego que no es de Steam.
 
@@ -137,8 +138,9 @@ CyPort-Android, builds, runs the runtime tests and publishes a release.
    language patches) into one folder.
 2. Extract: on Windows run `EXTRAER-CYBERPUNK.bat` from `VorteX2077-Extractor.zip`; on Linux
    `python3 gog_mac_extract.py install <download dir> <dest>/Cyberpunk2077`.
-3. Copy the `Cyberpunk2077` folder and `VorteX2077-aarch64.AppImage` to the device, `chmod +x` the AppImage, run it
-   once, set `game_dir` in `~/.config/vortex-2077/config.ini`, run it again.
+3. Copy the `Cyberpunk2077` folder and `VorteX2077-aarch64.AppImage` to the device, `chmod +x` the AppImage and run
+   it. It finds the game in your home folder, `~/Games`, SD cards or USB drives, or asks for the folder with a dialog
+   and remembers it.
 
 Controls: device gamepad, keyboard, mouse; hold Select + Start for 1.5 s to quit.
 

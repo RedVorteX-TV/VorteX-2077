@@ -185,7 +185,7 @@ Say ("  LISTO en {0} min. Juego extraído: {1}" -f $mins, (Gib $size)) 'Green'
 Say "  $dest" 'Green'
 Say '==========================================================' 'Green'
 Say ''
-Say 'Copia esa carpeta entera a la consola (microSD o memoria interna)'
-Say 'y pon su ruta en game_dir de ~/.config/vortex-2077/config.ini.'
-[void](Show-Box ("¡Listo! Juego extraído en:`n`n{0}`n({1})`n`nCopia esa carpeta a la consola y pon su ruta en game_dir de`n~/.config/vortex-2077/config.ini" -f $dest, (Gib $size)))
+Say 'Copia esa carpeta entera a la consola (microSD o memoria interna).'
+Say 'VorteX 2077 la busca solo al abrirlo, o te pide que la elijas.'
+[void](Show-Box ("¡Listo! Juego extraído en:`n`n{0}`n({1})`n`nCopia esa carpeta a la consola: VorteX 2077 la`nbusca solo al abrirlo, o te pide que la elijas." -f $dest, (Gib $size)))
 exit 0
