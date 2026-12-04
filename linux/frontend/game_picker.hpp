@@ -9,7 +9,7 @@ namespace cyport::lnx {
 // The folder that holds Cyberpunk2077.app for what the user picked: that folder, the .app (or a folder inside it), or
 // a folder that contains the game folder. "" when there is no game there.
 std::string resolve_game_root(const std::string& picked);
-// Looks in ~, ~/Games and the mounted drives (/run/media/$USER/*, two levels down). "" when not found.
+// Looks next to the AppImage, in ~, ~/Games and the mounted drives (/run/media/$USER/*, two levels down). "" when not found.
 std::string find_game_root_automatically();
 // Asks with a message box and a folder dialog until the game is found or the user quits ("" = quit).
 std::string ask_for_game_root(const std::string& looked_at);

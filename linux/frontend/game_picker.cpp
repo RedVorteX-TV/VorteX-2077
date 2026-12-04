@@ -150,6 +150,17 @@ std::string find_game_root_automatically() {
     const char* home = std::getenv("HOME");
     const char* user = std::getenv("USER");
     std::vector<std::string> roots;
+    // Next to the AppImage (or inside the game folder with it): $APPIMAGE is the AppImage's own path.
+    if (const char* ai = std::getenv("APPIMAGE")) {
+        std::string dir = ai;
+        const size_t sl = dir.rfind('/');
+        if (sl != std::string::npos && sl > 0) {
+            dir.resize(sl);
+            roots.push_back(dir);
+            const size_t up = dir.rfind('/');
+            if (up != std::string::npos && up > 0) roots.push_back(dir.substr(0, up));
+        }
+    }
     if (home) {
         roots.push_back(home);
         roots.push_back(std::string(home) + "/Games");
