@@ -1,0 +1,27 @@
+CyberpunkArmada - Extractor de Cyberpunk 2077 (version Mac de GOG)
+====================================================================
+
+Para jugar Cyberpunk 2077 en ArmadaOS (AYN Odin 3) con CyberpunkArmada necesitas
+la version de macOS del juego, version 2.5, comprada en GOG. Este programa la
+prepara en Windows, sin necesidad de un Mac.
+
+1. En gog.com > tu biblioteca > Cyberpunk 2077, cambia el sistema a "Mac" y
+   descarga los instaladores sin conexion:
+     - el juego (cyberpunk_2077_..._macOS_....pkg) y TODOS los GameData_*
+     - opcional: Phantom Liberty (dlc_cyberpunk_2077__phantom_liberty_...pkg)
+     - opcional: los parches de idioma (..._spanish_language_patch_...pkg)
+   Ponlo todo en la misma carpeta.
+
+2. Haz doble clic en EXTRAER-CYBERPUNK.bat
+     - Te pregunta la carpeta de la descarga y donde quieres el juego.
+     - Comprueba que la descarga este completa y que haya espacio
+       (unos 120 GB libres).
+     - Si no tienes Python, descarga una copia portatil (unos 10 MB) en
+       la carpeta _python junto a este programa. No se instala nada.
+     - Tarda entre 30 minutos y mas de una hora.
+
+3. Copia la carpeta Cyberpunk2077 que se crea a la consola y pon su ruta
+   en game_dir de ~/.config/cyberpunk-armada/config.ini
+
+Puedes borrar la descarga de GOG cuando el juego funcione en la consola.
+Este programa no contiene ningun archivo del juego.

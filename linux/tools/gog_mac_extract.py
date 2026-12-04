@@ -394,11 +394,42 @@ class Progress:
                   flush=True)
 
 
+def check_pieces(group: str, pieces: list[Path]) -> None:
+    """GameData_N_aa, _ab, ... must be consecutive, and every piece but the last a full chunk."""
+    def idx(p: Path) -> int:
+        a, b = p.name[-2:]
+        return (ord(a) - 97) * 26 + (ord(b) - 97)
+    want = 0
+    for p in pieces:
+        if idx(p) != want:
+            missing = chr(97 + want // 26) + chr(97 + want % 26)
+            raise SystemExit(f"Falta el archivo {group}_{missing}: vuelve a descargarlo de GOG")
+        want += 1
+    sizes = {p.stat().st_size for p in pieces[:-1]}
+    if len(sizes) > 1:
+        bad = [p.name for p in pieces[:-1] if p.stat().st_size != max(sizes)]
+        raise SystemExit("Archivos incompletos (vuelve a descargarlos de GOG): " + ", ".join(bad))
+
+
 def cmd_install(src: Path, out: Path) -> None:
     pkgs = sorted(src.glob("*.pkg"), key=pkg_order)
     if not pkgs:
-        raise SystemExit(f"no .pkg files in {src}")
+        raise SystemExit(f"No hay archivos .pkg en {src}")
+    partial = [p.name for p in src.iterdir() if p.suffix.lower() in (".crdownload", ".part", ".partial", ".tmp")]
+    if partial:
+        raise SystemExit("La descarga no ha terminado (hay archivos a medias: " + ", ".join(partial[:5]) + ")")
+    if not any(pkg_order(p)[0] == 0 for p in pkgs):
+        raise SystemExit("No está el instalador del juego base (cyberpunk_2077_..._macOS_....pkg)")
     parts = sorted(src.glob("GameData_*_*"))
+    groups: dict[int, list[Path]] = {}
+    for p in parts:
+        m = re.fullmatch(r"GameData_(\d+)_([a-z]{2})", p.name)
+        if m:
+            groups.setdefault(int(m.group(1)), []).append(p)
+    for n in range(1, max(groups, default=0) + 1):
+        if n not in groups:
+            raise SystemExit(f"Faltan los archivos GameData_{n}_*: vuelve a descargarlos de GOG")
+        check_pieces(f"GameData_{n}", sorted(groups[n]))
     need = sum(p.stat().st_size for p in pkgs) + sum(p.stat().st_size for p in parts)
     out.mkdir(parents=True, exist_ok=True)
     free = shutil.disk_usage(out).free
@@ -445,7 +476,8 @@ def cmd_install(src: Path, out: Path) -> None:
                 group, rel = m.group(1), m.group(2)
                 pieces = sorted(src.glob(f"{group}_*"))
                 if not pieces:
-                    raise SystemExit(f"faltan los trozos {group}_* en {src}")
+                    raise SystemExit(f"Faltan los archivos {group}_* en {src}")
+                check_pieces(group, pieces)
                 dest = safe_join(out, rel)
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 print(f"  {group} ({len(pieces)} trozos) -> {rel}", flush=True)
@@ -466,6 +498,8 @@ def cmd_install(src: Path, out: Path) -> None:
     exe = out / "Cyberpunk2077.app" / "Contents" / "MacOS" / "Cyberpunk2077"
     print(f"\nListo: {out}")
     print("Ejecutable del juego: " + ("OK" if exe.exists() else "NO ENCONTRADO"))
+    if not exe.exists():
+        raise SystemExit(1)
 
 
 def main(argv: list[str]) -> int:
