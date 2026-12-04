@@ -43,9 +43,9 @@ pasa las pruebas del runtime y, si todo va bien, publica una release nueva.
 
 ### Estado
 
-**Experimental.** En emulación ARM64 el port pasa las pruebas del runtime original y, con el ejecutable real del
-juego, carga los binarios de macOS, inicia el motor, lee la configuración y llega a la carga de los datos del juego.
-Las pruebas en la propia Odin 3 están en curso. El runtime de CyPort-Android también es experimental.
+**Funciona en la AYN Odin 3 con ArmadaOS** (4 de diciembre de 2026): el juego arranca y se juega con imagen, sonido y
+mando. Sigue siendo un proyecto joven, igual que CyPort-Android, así que puede haber fallos en partes del juego que
+aún no se han probado.
 
 ### Requisitos
 
@@ -131,7 +131,7 @@ Vulkan) is used as is; the Android launcher, window, audio and driver loading ar
 Vulkan surface (Wayland/X11/gamescope), AAudio on SDL2 and the system's Mesa Turnip. A daily GitHub workflow merges
 CyPort-Android, builds, runs the runtime tests and publishes a release.
 
-**Status:** experimental; on-device testing in progress.
+**Status:** runs and plays on the AYN Odin 3 with ArmadaOS (picture, sound, gamepad); still a young project.
 **Needs:** Linux ARM64 with glibc ≥ 2.38 and Vulkan; Cyberpunk 2077 **macOS v2.5 from GOG** (your own copy).
 
 1. Download the macOS offline installers from GOG (game `.pkg` + all `GameData_*`, optionally Phantom Liberty and
