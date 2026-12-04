@@ -31,6 +31,18 @@ con `VK_ICD_FILENAMES` / `VK_DRIVER_FILES`.
 - Con Xvfb + lavapipe: crea la ventana SDL (X11), la superficie, el dispositivo, la swapchain, inicializa la capa Metal
   y llega a cargar el Mach-O (falla solo porque no había juego).
 
+## Prueba con el ejecutable real (4 dic 2026, qemu + lavapipe, sin los .archive)
+
+Con `Cyberpunk2077.app` real (GOG 2.5, extraído con `gog_mac_extract.py install`), sus 4 dylibs y los .ini/.json:
+carga los 5 Mach-O (chained fixups, 256 descriptores TLS, unwind), pasan los inicializadores estáticos, entra en
+`main`, `applicationDidFinishLaunching:`, registra el mando, crea los hilos del motor, lee la configuración y escanea
+`archive/Mac/content`. Se para con un `brk` del propio juego porque la carpeta de archivos estaba vacía (esperado).
+Los imports sin resolver (37 de libSystem, 34 de libc++ —sobre todo `std::filesystem`—, 3 de Security) son los mismos
+que en Android: el runtime no los implementa en ninguna plataforma; ninguno se pierde por glibc.
+
+Ojo: el runtime trata `/tmp/...` como el `/tmp` de macOS y lo redirige a la carpeta de datos. **No pongas el juego en
+/tmp.**
+
 ## Riesgos a vigilar en la Odin
 
 1. **Direcciones GPU > 1 TiB.** El traductor de shaders protege punteros por encima de `kWildAddrLimit`
