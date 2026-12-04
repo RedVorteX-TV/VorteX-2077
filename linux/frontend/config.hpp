@@ -12,11 +12,9 @@ struct Settings {
     std::string log_dir;
     uint32_t game_width = 0;    // screen size the game sees; 0 = the display's
     uint32_t game_height = 0;
-    uint32_t output_upscaler = 1;  // 0 bilinear, 1 FSR 1, 2 SGSR 1 (only when the game frame is smaller)
-    uint32_t sharp_fsr = 90;
-    uint32_t sharp_sgsr = 100;
     uint32_t fps_limit = 0;
     bool low_latency = false;
+    bool unlock_refresh = false;   // MAILBOX presents: no wait for the display's refresh (CyPort 0.1.271+)
     uint32_t game_fg_engine = 0;   // game's own frame generation: 0 auto, 1 camera, 2 motion vectors, 3 LSFG
     uint32_t mtlfx_upscaler = 0;   // MetalFX temporal: 0 runtime's own, 1 SGSR 2
     uint32_t ram_mb = 0;

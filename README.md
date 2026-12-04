@@ -100,8 +100,8 @@ Todo está en `~/.config/vortex-2077/config.ini` (se crea comentado la primera v
 | Clave | Qué hace |
 |---|---|
 | `game_dir` | Carpeta que contiene `Cyberpunk2077.app` |
-| `resolution` | Resolución que ve el juego (`auto` o p. ej. `1280x720`; se escala a la pantalla) |
-| `upscaler` | Escalado final: `bilinear`, `fsr` o `sgsr` |
+| `resolution` | En el modo juego: resolución a la que renderiza (`auto` o p. ej. `1280x720`); gamescope la escala a la pantalla con el filtro de escalado de Steam (FSR, NIS…) |
+| `unlock_refresh` | No esperar al refresco de la pantalla (más FPS que Hz; puede haber tearing) |
 | `fps_limit` | Límite de FPS (`0` = sin límite) |
 | `ram_mb` | Memoria que el juego cree que hay; bájala si el sistema cierra el juego |
 | `shader_warmup` | Compila los shaders conocidos antes de jugar (menos tirones) |
@@ -109,7 +109,7 @@ Todo está en `~/.config/vortex-2077/config.ini` (se crea comentado la primera v
 | `tu_debug` | Opciones avanzadas de Mesa Turnip |
 | `check_updates` | Buscar versiones nuevas al abrir (`true` / `false`) |
 
-Línea de comandos: `--game`, `--resolution`, `--upscaler`, `--fps-limit`, `--frame-gen`, `--lsfg-dll`, `--ram-mb`,
+Línea de comandos: `--game`, `--resolution`, `--fps-limit`, `--frame-gen`, `--lsfg-dll`, `--ram-mb`,
 `--windowed`, `--compile-shaders`, `--debug-log`, `--no-update-check`, `--version`. Logs en `~/.local/share/vortex-2077/logs/`.
 
 ### Compilar

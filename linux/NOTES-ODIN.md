@@ -45,6 +45,13 @@ que en Android: el runtime no los implementa en ninguna plataforma; ninguno se p
 Ojo: el runtime trata `/tmp/...` como el `/tmp` de macOS y lo redirige a la carpeta de datos. **No pongas el juego en
 /tmp.**
 
+## CyPort 0.1.271+: sin escalador propio
+
+Upstream quitó el escalador de presentación (FSR 1 / SGSR 1 / bilinear): el juego renderiza al tamaño de la superficie.
+En el modo juego, `resolution` crea una ventana sin bordes de ese tamaño y gamescope la escala (filtro de Steam). En el
+escritorio se usa siempre la pantalla completa a su tamaño (un cambio de modo deja la ventana y la superficie Vulkan
+con tamaños distintos). Las claves viejas `upscaler`, `fsr_sharpness`, `sgsr_sharpness` se aceptan y se ignoran.
+
 ## Riesgos a vigilar en la Odin
 
 1. **Direcciones GPU > 1 TiB.** El traductor de shaders protege punteros por encima de `kWildAddrLimit`

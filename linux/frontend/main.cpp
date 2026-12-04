@@ -106,8 +106,7 @@ void print_usage() {
         "Usage: vortex-2077 [options]\n"
         "  --game DIR          folder that holds Cyberpunk2077.app\n"
         "  --data DIR          runtime data (shader cache, settings)\n"
-        "  --resolution WxH    screen size the game sees (default: the display's)\n"
-        "  --upscaler MODE     bilinear | fsr | sgsr: scales a smaller game frame up to the display\n"
+        "  --resolution WxH    resolution the game renders at (default: the display's; scaled to the screen)\n"
         "  --fps-limit N       0 = no limit\n"
         "  --frame-gen N       0 | 2 | 3 (LSFG, needs --lsfg-dll)\n"
         "  --lsfg-dll FILE     your own Lossless.dll (Lossless Scaling)\n"
@@ -190,11 +189,26 @@ int main(int argc, char** argv) {
     SDL_GetDesktopDisplayMode(0, &dm);
     Uint32 flags = SDL_WINDOW_VULKAN | SDL_WINDOW_ALLOW_HIGHDPI;
     int win_w = dm.w > 0 ? dm.w : 1920, win_h = dm.h > 0 ? dm.h : 1080;
+    // The game renders at the window's size (CyPort 0.1.271 dropped its own present-time upscaler; on Android the
+    // phone's compositor scales the surface). A smaller resolution is scaled to the screen by gamescope.
+    const char* xdg = std::getenv("XDG_CURRENT_DESKTOP");
+    const bool gamescope = std::getenv("GAMESCOPE_WAYLAND_DISPLAY") || (xdg && std::strstr(xdg, "gamescope"));
     if (s.windowed) {
         flags |= SDL_WINDOW_RESIZABLE;
         win_w = s.game_width ? static_cast<int>(s.game_width) : 1280;
         win_h = s.game_height ? static_cast<int>(s.game_height) : 720;
+    } else if (s.game_width && s.game_height && gamescope) {
+        // gamescope scales a smaller window to the screen, with Steam's scaling filter (FSR, NIS, ...).
+        win_w = static_cast<int>(s.game_width);
+        win_h = static_cast<int>(s.game_height);
+        flags |= SDL_WINDOW_BORDERLESS;
     } else {
+        // On a desktop a mode change is not reliable (the window and the Vulkan surface can disagree on the size):
+        // the game renders at the screen's size, and its own resolution scaling (FSR 3, ...) lowers the cost.
+        if (s.game_width && s.game_height) {
+            std::printf("resolution %ux%u is used in Steam's game mode (gamescope); on the desktop the game uses the "
+                        "screen's size\n", s.game_width, s.game_height);
+        }
         flags |= SDL_WINDOW_FULLSCREEN_DESKTOP;
     }
     SDL_Window* win = SDL_CreateWindow("Cyberpunk 2077", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, win_w, win_h,
@@ -206,16 +220,30 @@ int main(int argc, char** argv) {
     }
     SDL_ShowCursor(SDL_DISABLE);
 
-    int dw = 0, dh = 0;
+    // A fullscreen mode change (or the compositor sizing the window) lands a few events later: wait until the
+    // drawable size settles, so the game's view and the swapchain start with the same size.
+    int dw = 0, dh = 0, stable = 0;
     SDL_Vulkan_GetDrawableSize(win, &dw, &dh);
+    for (int i = 0; i < 40 && stable < 4; ++i) {
+        SDL_PumpEvents();
+        SDL_Delay(25);
+        int w = 0, h = 0;
+        SDL_Vulkan_GetDrawableSize(win, &w, &h);
+        if (w == dw && h == dh) {
+            ++stable;
+        } else {
+            dw = w;
+            dh = h;
+            stable = 0;
+        }
+    }
     static ANativeWindow native;
     native.sdl = win;
     native.width.store(static_cast<uint32_t>(dw));
     native.height.store(static_cast<uint32_t>(dh));
 
     // Settings the Android launcher applies before nativeRunGame.
-    mtl::set_present_sharpness(1, s.sharp_fsr / 100.0f);
-    mtl::set_present_sharpness(2, s.sharp_sgsr / 100.0f);
+    mtl::set_present_unlocked(!s.compile_shaders_only && s.unlock_refresh);
     mtl::set_fps_limit(s.compile_shaders_only ? 0 : s.fps_limit);
     mtl::set_low_latency(!s.compile_shaders_only && s.low_latency);
     mtl::set_game_fg(s.game_fg_engine);
@@ -230,8 +258,8 @@ int main(int argc, char** argv) {
     cfg.data_dir = s.data_dir;
     cfg.log_file_path = log_path;
     cfg.window = &native;
-    cfg.width = s.game_width ? s.game_width : static_cast<uint32_t>(dw);
-    cfg.height = s.game_height ? s.game_height : static_cast<uint32_t>(dh);
+    cfg.width = static_cast<uint32_t>(dw);  // the window's drawable size: the swapchain and the game's view
+    cfg.height = static_cast<uint32_t>(dh);
     cfg.redirect_stdio_to_log = true;
     cfg.min_log_level = s.debug_log ? cyport::LogLevel::Debug : cyport::LogLevel::Info;
     cfg.pso_warmup_only = s.compile_shaders_only;
@@ -239,7 +267,6 @@ int main(int argc, char** argv) {
     cfg.perf_diagnostics = s.perf_diagnostics;
     cfg.tu_debug = s.tu_debug;
     cfg.tu_autotune_algo = s.tu_autotune;
-    cfg.output_upscaler = s.output_upscaler;
     cfg.lsfg_dll = s.compile_shaders_only ? "" : s.lsfg_dll;
     cfg.frame_gen = s.frame_gen;
     cfg.fg_flow_percent = s.fg_flow;

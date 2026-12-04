@@ -60,24 +60,14 @@ bool parse_resolution(const std::string& v, uint32_t& w, uint32_t& h) {
     return true;
 }
 
-bool parse_upscaler(const std::string& v, uint32_t& out) {
-    if (v == "bilinear" || v == "0") out = 0;
-    else if (v == "fsr" || v == "1") out = 1;
-    else if (v == "sgsr" || v == "2") out = 2;
-    else return false;
-    return true;
-}
-
-const char* upscaler_name(uint32_t u) { return u == 1 ? "fsr" : u == 2 ? "sgsr" : "bilinear"; }
-
 bool set_key(Settings& s, const std::string& key, const std::string& val) {
     if (key == "game_dir") s.game_root = expand(val);
     else if (key == "data_dir") s.data_dir = expand(val);
     else if (key == "log_dir") s.log_dir = expand(val);
     else if (key == "resolution") return parse_resolution(val, s.game_width, s.game_height);
-    else if (key == "upscaler") return parse_upscaler(val, s.output_upscaler);
-    else if (key == "fsr_sharpness") s.sharp_fsr = parse_u32(val, s.sharp_fsr);
-    else if (key == "sgsr_sharpness") s.sharp_sgsr = parse_u32(val, s.sharp_sgsr);
+    // Present-time upscaler, removed in CyPort 0.1.271: old settings files are read without complaint.
+    else if (key == "upscaler" || key == "fsr_sharpness" || key == "sgsr_sharpness") return true;
+    else if (key == "unlock_refresh") s.unlock_refresh = parse_bool(val);
     else if (key == "fps_limit") s.fps_limit = parse_u32(val, 0);
     else if (key == "low_latency") s.low_latency = parse_bool(val);
     else if (key == "game_frame_gen_engine") s.game_fg_engine = parse_u32(val, 0);
@@ -157,12 +147,6 @@ bool apply_args(int argc, char** argv, Settings& s, std::string& error) {
                 error = "bad --resolution (use WIDTHxHEIGHT, e.g. 1280x720)";
                 return false;
             }
-        } else if (a == "--upscaler") {
-            if (!(v = need(i, "--upscaler"))) return false;
-            if (!parse_upscaler(v, s.output_upscaler)) {
-                error = "bad --upscaler (bilinear, fsr or sgsr)";
-                return false;
-            }
         } else if (a == "--fps-limit") {
             if (!(v = need(i, "--fps-limit"))) return false;
             s.fps_limit = parse_u32(v, 0);
@@ -210,15 +194,14 @@ void write_config_if_missing(const std::string& path, const Settings& s) {
                  "# Folder that holds Cyberpunk2077.app\n"
                  "game_dir = %s\n"
                  "data_dir = %s\n"
-                 "# Screen size the game sees: auto = the display's. A smaller one (e.g. 1280x720) is scaled up.\n"
+                 "# Resolution the game renders at in Steam's game mode: auto = the display's. A smaller one (e.g.\n"
+                 "# 1280x720) is scaled to the screen by gamescope (Steam's scaling filter: FSR, NIS...).\n"
                  "resolution = %s\n"
-                 "# bilinear | fsr | sgsr\n"
-                 "upscaler = %s\n"
-                 "fsr_sharpness = %u\n"
-                 "sgsr_sharpness = %u\n"
                  "# 0 = no limit\n"
                  "fps_limit = %u\n"
                  "low_latency = %s\n"
+                 "# Do not wait for the display's refresh (more FPS than Hz, may tear)\n"
+                 "unlock_refresh = %s\n"
                  "# Memory the game is told the machine has, in MiB (0 = real). Lower it if the game is killed.\n"
                  "ram_mb = %u\n"
                  "# Build missing shaders before the game starts (longer start, fewer stutters)\n"
@@ -237,8 +220,7 @@ void write_config_if_missing(const std::string& path, const Settings& s) {
                  "check_updates = %s\n",
                  s.game_root.c_str(), s.data_dir.c_str(),
                  s.game_width ? (std::to_string(s.game_width) + "x" + std::to_string(s.game_height)).c_str() : "auto",
-                 upscaler_name(s.output_upscaler), s.sharp_fsr, s.sharp_sgsr, s.fps_limit,
-                 s.low_latency ? "true" : "false", s.ram_mb, s.pso_warmup ? "true" : "false", s.lsfg_dll.c_str(),
+                 s.fps_limit, s.low_latency ? "true" : "false", s.unlock_refresh ? "true" : "false", s.ram_mb, s.pso_warmup ? "true" : "false", s.lsfg_dll.c_str(),
                  s.frame_gen, s.fg_flow, s.fg_performance ? "true" : "false", s.tu_debug.c_str(),
                  s.tu_autotune.c_str(), s.windowed ? "true" : "false", s.debug_log ? "true" : "false",
                  s.check_updates ? "true" : "false");
