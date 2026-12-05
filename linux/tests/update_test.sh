@@ -20,8 +20,9 @@ before=$(sha256sum "$DIR/VorteX2077-aarch64.AppImage" | cut -c1-64)
     for _ in $(seq 1 90); do
         sleep 2
         # No window manager here: focus the box directly (windowactivate would wait for one) and press Return.
-        for w in $(xdotool search --name "VorteX 2077" 2>/dev/null); do
-            echo "$(date +%T) Return on window $w '$(xdotool getwindowname "$w" 2>/dev/null)'" >> "$DIR/clicks.txt"
+        # xwininfo finds the box by its title (xdotool search misses it without a window manager).
+        for w in $(xwininfo -root -tree 2>/dev/null | sed -n 's/^ *\(0x[0-9a-f]*\) "VorteX 2077".*/\1/p'); do
+            echo "$(date +%T) Return on window $w" >> "$DIR/clicks.txt"
             xdotool windowfocus "$w" 2>/dev/null
             xdotool key --window "$w" Return 2>/dev/null
             xdotool key Return 2>/dev/null
