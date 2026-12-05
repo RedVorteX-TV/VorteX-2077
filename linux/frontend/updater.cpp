@@ -207,13 +207,18 @@ int ask(const std::string& text, const char* yes, const char* no) {
     data.numbuttons = 2;
     data.buttons = buttons;
     int id = 0;
-    if (SDL_ShowMessageBox(&data, &id) != 0) return 0;
+    if (SDL_ShowMessageBox(&data, &id) != 0) {
+        ulog("message box failed: %s", SDL_GetError());
+        return 0;
+    }
     return id;
 }
 
 void tell(const std::string& text, bool error) {
-    SDL_ShowSimpleMessageBox(error ? SDL_MESSAGEBOX_ERROR : SDL_MESSAGEBOX_INFORMATION, "VorteX 2077", text.c_str(),
-                             nullptr);
+    if (SDL_ShowSimpleMessageBox(error ? SDL_MESSAGEBOX_ERROR : SDL_MESSAGEBOX_INFORMATION, "VorteX 2077",
+                                 text.c_str(), nullptr) != 0) {
+        ulog("message box failed: %s", SDL_GetError());
+    }
 }
 
 }  // namespace
