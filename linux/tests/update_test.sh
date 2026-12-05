@@ -33,7 +33,7 @@ before=$(sha256sum "$DIR/VorteX2077-aarch64.AppImage" | cut -c1-64)
 clicker=$!
 
 cd "$DIR"
-HOME="$DIR/home" timeout 150 ./VorteX2077-aarch64.AppImage --game "$DIR/no-game-here" > "$DIR/run.txt" 2>&1
+HOME="$DIR/home" XDG_CONFIG_HOME="$DIR/home/.config" XDG_DATA_HOME="$DIR/home/.local/share" timeout 150 ./VorteX2077-aarch64.AppImage --game "$DIR/no-game-here" > "$DIR/run.txt" 2>&1
 rc=$?
 kill "$clicker" 2>/dev/null
 after=$(sha256sum "$DIR/VorteX2077-aarch64.AppImage" | cut -c1-64)
