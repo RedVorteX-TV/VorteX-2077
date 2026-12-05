@@ -83,3 +83,12 @@ ninja -C build
 - Panel de ajustes en el juego (en Android es Kotlin): de momento todo va por `config.ini` y la línea de comandos.
 - HUD de FPS (`mtl::get_perf_stats`).
 - Launcher sencillo (resolución, escalado, LSFG) como el de VorteX Inferno.
+
+## 0.1.277+: breadcrumbs forzados en la Adreno 830
+
+Upstream activa en cada partida los "breadcrumbs" forenses de GPU en la Adreno 830 (caza de un DEVICE_LOST en la
+Odin 3): marcador `VK_AMD_buffer_marker` tras cada draw, timestamps de GPU y buffers Private mapeados en memoria de
+CPU. En Android con el driver de Qualcomm el marcador por draw no existe, pero Turnip sí lo tiene, así que en
+ArmadaOS el coste era completo y bajaba mucho los FPS. VorteX 2077 lo desactiva bajo `CYP_LINUX`
+(`metal_runtime_core_bindless.inl`); se puede activar con `gpu_breadcrumbs = true`. El modo de un solo uso tras un
+DEVICE_LOST (`cyport_breadcrumbs_next_run`) sigue igual.

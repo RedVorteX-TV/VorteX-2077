@@ -373,10 +373,19 @@ bool ensure_bindless_infra() {
         std::memset(g_breadcrumb_buf.mapped, 0, kBcSlots * 4);
         // Adreno 830 (Odin3 / 8 Elite shadow-pass DEVICE_LOST at a random time, docs/workarounds.md): every run is a
         // forensic run, so the first crash already names the draw (the user's wish: no second run to reproduce it).
+#if !defined(CYP_LINUX)
         if (!g_bc_forensic && device::gpu_model_code() == 0x830) {
             g_bc_forensic = true;
             CYP_LOGI(kTag, "GPU breadcrumbs: forensic in every run on Adreno 830 (open DEVICE_LOST hunt; slower)");
         }
+#else
+        // VorteX 2077 (Turnip on ArmadaOS): Turnip has VK_AMD_buffer_marker, so a forced forensic run would write a
+        // marker after every draw and host-map Private buffers - a large FPS cost. Opt in with gpu_breadcrumbs = true.
+        if (!g_bc_forensic && device::gpu_model_code() == 0x830) {
+            CYP_LOGI(kTag, "GPU breadcrumbs: off on Adreno 830 under VorteX 2077 (config gpu_breadcrumbs = true for a "
+                           "forensic run)");
+        }
+#endif
         if (g_perf_diag || g_bc_forensic) {
             init_gpu_timestamps(dev);
         } else {

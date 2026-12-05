@@ -86,6 +86,7 @@ bool set_key(Settings& s, const std::string& key, const std::string& val) {
     } else if (key == "frame_gen_flow") s.fg_flow = std::min<uint32_t>(100, std::max<uint32_t>(25, parse_u32(val, 50)));
     else if (key == "frame_gen_performance") s.fg_performance = parse_bool(val);
     else if (key == "debug_log") s.debug_log = parse_bool(val);
+    else if (key == "gpu_breadcrumbs") s.gpu_breadcrumbs = parse_bool(val);
     else if (key == "check_updates") s.check_updates = parse_bool(val);
     else return false;
     return true;
@@ -216,6 +217,8 @@ void write_config_if_missing(const std::string& path, const Settings& s) {
                  "tu_autotune = %s\n"
                  "windowed = %s\n"
                  "debug_log = %s\n"
+                 "# Per-draw GPU markers to find the draw behind a GPU crash (DEVICE_LOST). Much slower: debugging only\n"
+                 "gpu_breadcrumbs = %s\n"
                  "# Look for a new version on GitHub when starting (and offer to update)\n"
                  "check_updates = %s\n",
                  s.game_root.c_str(), s.data_dir.c_str(),
@@ -223,6 +226,7 @@ void write_config_if_missing(const std::string& path, const Settings& s) {
                  s.fps_limit, s.low_latency ? "true" : "false", s.unlock_refresh ? "true" : "false", s.ram_mb, s.pso_warmup ? "true" : "false", s.lsfg_dll.c_str(),
                  s.frame_gen, s.fg_flow, s.fg_performance ? "true" : "false", s.tu_debug.c_str(),
                  s.tu_autotune.c_str(), s.windowed ? "true" : "false", s.debug_log ? "true" : "false",
+                 s.gpu_breadcrumbs ? "true" : "false",
                  s.check_updates ? "true" : "false");
     std::fclose(f);
 }

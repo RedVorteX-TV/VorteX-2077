@@ -265,6 +265,7 @@ int main(int argc, char** argv) {
     cfg.pso_warmup_only = s.compile_shaders_only;
     cfg.pso_warmup = s.pso_warmup;
     cfg.perf_diagnostics = s.perf_diagnostics;
+    cfg.gpu_breadcrumbs = s.gpu_breadcrumbs;
     cfg.tu_debug = s.tu_debug;
     cfg.tu_autotune_algo = s.tu_autotune;
     cfg.lsfg_dll = s.compile_shaders_only ? "" : s.lsfg_dll;

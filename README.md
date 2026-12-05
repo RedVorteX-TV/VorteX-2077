@@ -107,6 +107,7 @@ Todo está en `~/.config/vortex-2077/config.ini` (se crea comentado la primera v
 | `shader_warmup` | Compila los shaders conocidos antes de jugar (menos tirones) |
 | `lsfg_dll`, `frame_gen` | Generación de fotogramas LSFG con **tu propio** `Lossless.dll` de Lossless Scaling |
 | `tu_debug` | Opciones avanzadas de Mesa Turnip |
+| `gpu_breadcrumbs` | Solo para depurar cuelgues de GPU (DEVICE_LOST): marca cada draw. Mucho más lento, déjalo en `false` |
 | `check_updates` | Buscar versiones nuevas al abrir (`true` / `false`) |
 
 Línea de comandos: `--game`, `--resolution`, `--fps-limit`, `--frame-gen`, `--lsfg-dll`, `--ram-mb`,

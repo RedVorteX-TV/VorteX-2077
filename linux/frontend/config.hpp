@@ -30,6 +30,7 @@ struct Settings {
     uint32_t fg_flow = 50;
     bool fg_performance = true;
     bool debug_log = false;
+    bool gpu_breadcrumbs = false;  // forensic per-draw GPU markers (DEVICE_LOST hunting; slow)
     bool check_updates = true;  // look for a newer release on GitHub at start
 };
 
