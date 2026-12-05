@@ -148,7 +148,8 @@ jobs:
           RUNTIME=build/runtime-aarch64 OUT=build/old-vx0.AppImage linux/packaging/make_appimage.sh >/dev/null
           prev=$(gh api "repos/${{ github.repository }}/releases?per_page=2" --jq '.[1].tag_name')  # before the latest
           echo "previous release: ${prev}"
-          gh release download "$prev" --pattern VorteX2077-aarch64.AppImage --output build/old-published.AppImage
+          curl -fsSL -o build/old-published.AppImage \
+            "https://github.com/${{ github.repository }}/releases/download/${prev}/VorteX2077-aarch64.AppImage"
           sleep 20
           status=0
           xvfb-run -a -s "-screen 0 1280x720x24" linux/tests/update_test.sh build/old-vx0.AppImage this-commit || status=1
