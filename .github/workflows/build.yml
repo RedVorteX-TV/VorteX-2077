@@ -141,7 +141,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          sudo apt-get install -y -qq xvfb xfonts-base xdotool fuse3 >/dev/null
+          sudo apt-get install -y -qq xvfb xfonts-base xdotool x11-utils fuse3 >/dev/null
           cmake -S linux -B build -DVX_REVISION=0 >/dev/null
           ninja -C build
           ./build/vortex-2077 --version

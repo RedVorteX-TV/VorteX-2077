@@ -19,10 +19,14 @@ before=$(sha256sum "$DIR/VorteX2077-aarch64.AppImage" | cut -c1-64)
 (
     for _ in $(seq 1 90); do
         sleep 2
-        for w in $(xdotool search --name "^VorteX 2077$" 2>/dev/null); do
-            echo "$(date +%T) Return on window $w" >> "$DIR/clicks.txt"
-            xdotool windowactivate --sync "$w" key Return 2>/dev/null || xdotool key --window "$w" Return 2>/dev/null
+        # No window manager here: focus the box directly (windowactivate would wait for one) and press Return.
+        for w in $(xdotool search --name "VorteX 2077" 2>/dev/null); do
+            echo "$(date +%T) Return on window $w '$(xdotool getwindowname "$w" 2>/dev/null)'" >> "$DIR/clicks.txt"
+            xdotool windowfocus "$w" 2>/dev/null
+            xdotool key --window "$w" Return 2>/dev/null
+            xdotool key Return 2>/dev/null
         done
+        [ -s "$DIR/clicks.txt" ] || xwininfo -root -tree 2>/dev/null | grep -v "has no name" | tail -8 > "$DIR/windows.txt"
     done
 ) &
 clicker=$!
@@ -35,7 +39,7 @@ after=$(sha256sum "$DIR/VorteX2077-aarch64.AppImage" | cut -c1-64)
 
 echo "===== ${NAME}: exit code ${rc}"
 echo "--- output"; tail -40 "$DIR/run.txt"
-echo "--- clicks"; cat "$DIR/clicks.txt" 2>/dev/null
+echo "--- clicks"; cat "$DIR/clicks.txt" 2>/dev/null || cat "$DIR/windows.txt" 2>/dev/null
 echo "--- update.log"; cat "$DIR/home/.local/share/vortex-2077/logs/update.log" 2>/dev/null
 echo "--- version now"; "$DIR/VorteX2077-aarch64.AppImage" --version 2>&1
 echo "--- leftover mounts"; grep -c "mount_VorteX" /proc/mounts || true
