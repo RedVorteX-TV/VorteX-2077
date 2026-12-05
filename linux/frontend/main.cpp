@@ -122,6 +122,7 @@ void print_usage() {
 }  // namespace
 
 int main(int argc, char** argv) {
+    cyport::lnx::note_startup_state();  // before anything opens a descriptor (the update restart needs the set)
     // The game parses its own config files with strtod / sscanf: a decimal comma from the user's locale must not
     // reach the C library it runs on (the Android build has no such locales).
     ::setenv("LC_ALL", "C.UTF-8", 1);
@@ -155,14 +156,16 @@ int main(int argc, char** argv) {
     mkdirs(s.log_dir);
     const std::string log_path = s.log_dir + "/cyport-" + timestamp() + ".log";
 
+    // A newer release on GitHub: offered before anything else and before SDL_Init (its message boxes need no
+    // initialised SDL), so a restart into the new version starts from a clean process. Does not return when it
+    // updates and restarts.
+    if (s.check_updates && !s.compile_shaders_only) cyport::lnx::check_for_update(argc, argv, s.log_dir);
+
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER | SDL_INIT_AUDIO) != 0) {
         std::fprintf(stderr, "SDL_Init failed: %s\n", SDL_GetError());
         return 1;
     }
     SDL_SetHint(SDL_HINT_GAMECONTROLLER_USE_BUTTON_LABELS, "0");  // positional A/B/X/Y like a GCController
-
-    // A newer release on GitHub: offered before anything else (does not return when it updates and restarts).
-    if (s.check_updates && !s.compile_shaders_only) cyport::lnx::check_for_update(argc, argv);
 
     // Without the game there is nothing to run. Not where the settings say: look for it (home, ~/Games, SD cards,
     // USB drives), then ask with a folder dialog; the answer is saved in the settings file.

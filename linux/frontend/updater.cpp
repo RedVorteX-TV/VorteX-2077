@@ -1,18 +1,24 @@
 #include "frontend/updater.hpp"
 
 #include <SDL2/SDL.h>
+#include <dirent.h>
+#include <fcntl.h>
+#include <signal.h>
 #include <spawn.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
 #include <cctype>
+#include <cstdarg>
 #include <cerrno>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <ctime>
 #include <fstream>
 #include <regex>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -31,6 +37,61 @@ constexpr const char* kTag = "VX_UPDATE";
 constexpr const char* kApi = "https://api.github.com/repos/RedVorteX-TV/VorteX-2077/releases/latest";
 constexpr const char* kReleases = "https://github.com/RedVorteX-TV/VorteX-2077/releases/latest";
 constexpr const char* kAsset = "VorteX2077-aarch64.AppImage";
+constexpr const char* kUpdatedFromEnv = "VORTEX_UPDATED_FROM";
+
+std::set<int> g_startup_fds;
+sigset_t g_startup_mask;
+bool g_startup_noted = false;
+std::string g_update_log;
+
+// <log dir>/update.log: one line per step, kept across runs (the game's own log starts later, and the restart
+// replaces this process).
+void ulog(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
+void ulog(const char* fmt, ...) {
+    char msg[1024];
+    va_list ap;
+    va_start(ap, fmt);
+    std::vsnprintf(msg, sizeof(msg), fmt, ap);
+    va_end(ap);
+    std::fprintf(stderr, "[VX_UPDATE] %s\n", msg);
+    if (g_update_log.empty()) return;
+    if (FILE* f = std::fopen(g_update_log.c_str(), "a")) {
+        char when[32];
+        const std::time_t t = std::time(nullptr);
+        std::tm tm{};
+        localtime_r(&t, &tm);
+        std::strftime(when, sizeof(when), "%Y-%m-%d %H:%M:%S", &tm);
+        std::fprintf(f, "%s [%d] %s\n", when, static_cast<int>(::getpid()), msg);
+        std::fclose(f);
+    }
+}
+
+std::vector<int> open_fds() {
+    std::vector<int> fds;
+    if (DIR* d = ::opendir("/proc/self/fd")) {
+        const int self = ::dirfd(d);
+        while (dirent* e = ::readdir(d)) {
+            if (!std::isdigit(static_cast<unsigned char>(e->d_name[0]))) continue;
+            const int fd = std::atoi(e->d_name);
+            if (fd != self) fds.push_back(fd);
+        }
+        ::closedir(d);
+    }
+    return fds;
+}
+
+// Before the restart: what this process opened (SDL, curl pipes, sockets) is closed by execv; what it was started
+// with (stdio, the AppImage runtime's mount descriptor and keep-alive pipe, anything Steam passes) stays.
+void prepare_exec_state() {
+    int marked = 0;
+    for (const int fd : open_fds()) {
+        if (fd <= 2 || g_startup_fds.count(fd)) continue;
+        const int flags = ::fcntl(fd, F_GETFD);
+        if (flags >= 0 && !(flags & FD_CLOEXEC) && ::fcntl(fd, F_SETFD, flags | FD_CLOEXEC) == 0) ++marked;
+    }
+    if (g_startup_noted) ::pthread_sigmask(SIG_SETMASK, &g_startup_mask, nullptr);
+    ulog("restart: %d descriptor(s) opened by this run set to close on exec; signal mask restored", marked);
+}
 
 // Runs a program without a shell; its stdout is returned in `out` when given. The AppImage's LD_LIBRARY_PATH is
 // left out so curl and sha256sum use the system's libraries.
@@ -157,16 +218,30 @@ void tell(const std::string& text, bool error) {
 
 }  // namespace
 
-void check_for_update(int argc, char** argv) {
+void note_startup_state() {
+    for (const int fd : open_fds()) g_startup_fds.insert(fd);
+    g_startup_noted = ::pthread_sigmask(SIG_SETMASK, nullptr, &g_startup_mask) == 0;
+}
+
+void check_for_update(int argc, char** argv, const std::string& log_dir) {
+    g_update_log = log_dir.empty() ? std::string() : log_dir + "/update.log";
+    if (const char* from = std::getenv(kUpdatedFromEnv)) {
+        // This process is the restart after an update: no second check (GitHub's API can lag a few seconds).
+        ulog("started %s after the update from %s (APPIMAGE=%s)", VX_VERSION, from,
+             std::getenv("APPIMAGE") ? std::getenv("APPIMAGE") : "-");
+        ::unsetenv(kUpdatedFromEnv);
+        return;
+    }
     Release rel;
     if (!latest_release(rel)) {
         CYP_LOGI(kTag, "Update check skipped (no connection, no curl or no release found)");
         return;
     }
     if (!is_newer(rel.tag, VX_VERSION)) {
-        CYP_LOGI(kTag, "Up to date (%s, latest %s)", VX_VERSION, rel.tag.c_str());
+        ulog("up to date (%s, latest %s)", VX_VERSION, rel.tag.c_str());
         return;
     }
+    ulog("%s has %s; asking", VX_VERSION, rel.tag.c_str());
     const char* appimage = std::getenv("APPIMAGE");
     if (!appimage || !*appimage) {
         tell("Hay una versión nueva de VorteX 2077: " + rel.tag + " (tienes " VX_VERSION ").\n\nDescárgala en:\n" +
@@ -178,18 +253,23 @@ void check_for_update(int argc, char** argv) {
             "¿Actualizar ahora? Se descarga y se abre sola.\n\n"
             "A new version is available. Update now?",
             "Actualizar / Update", "Ahora no / Not now") != 1) {
+        ulog("not now");
         return;
     }
 
-    const std::string target = appimage;
+    // The real file (a Steam shortcut or a symlink may point at it): the new one goes in the same folder.
+    char* real = ::realpath(appimage, nullptr);
+    const std::string target = real ? real : appimage;
+    std::free(real);
     const std::string tmp = target + ".download";
     ::unlink(tmp.c_str());
-    CYP_LOGI(kTag, "Downloading %s -> %s", rel.url.c_str(), tmp.c_str());
-    const int rc = run({"curl", "-fL", "--retry", "2", "--max-time", "600", "-o", tmp, "-H", "User-Agent: VorteX-2077",
-                        rel.url},
+    ulog("downloading %s -> %s", rel.url.c_str(), tmp.c_str());
+    const int rc = run({"curl", "-fsSL", "--retry", "2", "--max-time", "600", "-o", tmp, "-H",
+                        "User-Agent: VorteX-2077", rel.url},
                        nullptr);
     struct stat st{};
     if (rc != 0 || ::stat(tmp.c_str(), &st) != 0 || st.st_size < (1 << 20) || !looks_like_appimage(tmp)) {
+        ulog("download failed (curl %d, %lld bytes)", rc, static_cast<long long>(st.st_size));
         ::unlink(tmp.c_str());
         tell("No se ha podido descargar la actualización. Sigue la versión actual.\n\nPuedes descargarla en:\n" +
                  std::string(kReleases),
@@ -199,6 +279,7 @@ void check_for_update(int argc, char** argv) {
     if (!rel.sha256.empty()) {
         std::string out;
         if (run({"sha256sum", tmp}, &out) == 0 && out.compare(0, 64, rel.sha256) != 0) {
+            ulog("SHA-256 mismatch");
             ::unlink(tmp.c_str());
             tell("La descarga no coincide con la de GitHub (SHA-256). No se ha cambiado nada.", true);
             return;
@@ -208,24 +289,32 @@ void check_for_update(int argc, char** argv) {
     // Same folder, same name: one rename replaces the old file (the running copy stays mounted until it exits).
     if (::rename(tmp.c_str(), target.c_str()) != 0) {
         const int err = errno;
+        ulog("rename failed: %s", std::strerror(err));
         ::unlink(tmp.c_str());
         tell(std::string("No se ha podido reemplazar la AppImage (") + std::strerror(err) +
                  ").\n\nDescárgala en:\n" + kReleases,
              true);
         return;
     }
-    CYP_LOGI(kTag, "Updated to %s: restarting", rel.tag.c_str());
+    ulog("installed %s (%lld bytes) as %s", rel.tag.c_str(), static_cast<long long>(st.st_size), target.c_str());
     tell("VorteX 2077 actualizado a " + rel.tag + ".\nSe abre ahora la versión nueva.", false);
     SDL_Quit();
     std::vector<char*> args;
     args.push_back(const_cast<char*>(target.c_str()));
     for (int i = 1; i < argc; ++i) args.push_back(argv[i]);
     args.push_back(nullptr);
+    // The AppImage's own variables are set again by the new runtime; LD_LIBRARY_PATH by its AppRun.
     ::unsetenv("LD_LIBRARY_PATH");
+    ::setenv(kUpdatedFromEnv, VX_VERSION, 1);
+    prepare_exec_state();
+    ulog("restart: execv %s", target.c_str());
     ::execv(target.c_str(), args.data());
     // execv only returns on failure: the new file is in place, the next start uses it.
-    std::fprintf(stderr, "VorteX 2077: restart failed (%s); the update is installed, open it again.\n",
-                 std::strerror(errno));
+    const int err = errno;
+    ulog("restart failed: %s", std::strerror(err));
+    tell(std::string("VorteX 2077 se ha actualizado a ") + rel.tag +
+             ", pero no se ha podido abrir solo (" + std::strerror(err) + ").\n\nÁbrelo otra vez.",
+         false);
     std::exit(0);
 }
 

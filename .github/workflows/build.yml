@@ -107,6 +107,7 @@ jobs:
         run: git push origin HEAD:main
 
       - name: Release
+        id: release
         if: >-
           steps.sync.outputs.merged == 'true' || github.event_name == 'push' ||
           (github.event_name == 'workflow_dispatch' && inputs.release)
@@ -127,3 +128,24 @@ jobs:
           gh release create "$tag" --target "$(git rev-parse HEAD)" --title "VorteX 2077 ${{ steps.pkg.outputs.version }}" \
             --notes-file build/notes.md \
             build/VorteX2077-aarch64.AppImage build/VorteX2077-Extractor.zip build/gog_mac_extract.py
+
+      # The self-update end to end on this ARM64 runner, against the release just published: a build of this commit
+      # that calls itself older (vx0), and the previous published AppImage. Informational: the release is already out.
+      - name: Self-update test
+        if: steps.release.outcome == 'success'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sudo apt-get install -y -qq xvfb xdotool fuse3 >/dev/null
+          cmake -S linux -B build -DVX_REVISION=0 >/dev/null
+          ninja -C build
+          ./build/vortex-2077 --version
+          RUNTIME=build/runtime-aarch64 OUT=build/old-vx0.AppImage linux/packaging/make_appimage.sh >/dev/null
+          prev=$(gh release list --limit 2 --json tagName --jq '.[1].tagName')
+          gh release download "$prev" --pattern VorteX2077-aarch64.AppImage --output build/old-published.AppImage
+          sleep 20
+          status=0
+          xvfb-run -a -s "-screen 0 1280x720x24" linux/tests/update_test.sh build/old-vx0.AppImage this-commit || status=1
+          xvfb-run -a -s "-screen 0 1280x720x24" linux/tests/update_test.sh build/old-published.AppImage "$prev" || status=1
+          exit $status
