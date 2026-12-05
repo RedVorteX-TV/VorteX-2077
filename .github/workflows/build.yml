@@ -146,7 +146,8 @@ jobs:
           ninja -C build
           ./build/vortex-2077 --version
           RUNTIME=build/runtime-aarch64 OUT=build/old-vx0.AppImage linux/packaging/make_appimage.sh >/dev/null
-          prev=$(gh release list --limit 2 --json tagName --jq '.[1].tagName')  # the one before the latest
+          prev=$(gh api "repos/${{ github.repository }}/releases?per_page=2" --jq '.[1].tag_name')  # before the latest
+          echo "previous release: ${prev}"
           gh release download "$prev" --pattern VorteX2077-aarch64.AppImage --output build/old-published.AppImage
           sleep 20
           status=0
