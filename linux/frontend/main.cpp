@@ -116,6 +116,8 @@ void print_usage() {
         "  --config FILE       settings file (default ~/.config/vortex-2077/config.ini)\n"
         "  --debug-log         verbose log\n"
         "  --no-update-check   do not look for a new version on GitHub\n"
+        "  --big-cores         experiment: game threads only on the big CPU cores (--no-big-cores: off)\n"
+        "  --perf-diagnostics  GPU profile, CPU thread load and Vulkan call counts in the log\n"
         "  --version           print the version\n");
 }
 
@@ -269,6 +271,7 @@ int main(int argc, char** argv) {
     cfg.pso_warmup = s.pso_warmup;
     cfg.perf_diagnostics = s.perf_diagnostics;
     cfg.gpu_breadcrumbs = s.gpu_breadcrumbs;
+    if (s.big_cores) cfg.ab_flags |= cyport::game::RunnerConfig::kExpBigCoreAffinity;
     cfg.tu_debug = s.tu_debug;
     cfg.tu_autotune_algo = s.tu_autotune;
     cfg.lsfg_dll = s.compile_shaders_only ? "" : s.lsfg_dll;

@@ -32,6 +32,7 @@ struct Settings {
     bool debug_log = false;
     bool gpu_breadcrumbs = false;  // forensic per-draw GPU markers (DEVICE_LOST hunting; slow)
     bool check_updates = true;  // look for a newer release on GitHub at start
+    bool big_cores = false;     // experiment: GameThread and redDispatcher threads bound to the big cores
 };
 
 std::string default_config_path();
