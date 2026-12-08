@@ -34,6 +34,9 @@ concurrency:
 
 env:
   UPSTREAM: https://github.com/K1rAQu/CyPort-Android.git
+  # gh picks a remote named "upstream" as its default repository, so after the sync step adds one, a bare
+  # `gh release create` targeted K1rAQu/CyPort-Android (HTTP 403, run of 2026-12-06). Pin gh to this repository.
+  GH_REPO: ${{ github.repository }}
 
 jobs:
   build:
