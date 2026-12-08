@@ -92,11 +92,3 @@ CPU. En Android con el driver de Qualcomm el marcador por draw no existe, pero T
 ArmadaOS el coste era completo y bajaba mucho los FPS. VorteX 2077 lo desactiva bajo `CYP_LINUX`
 (`metal_runtime_core_bindless.inl`); se puede activar con `gpu_breadcrumbs = true`. El modo de un solo uso tras un
 DEVICE_LOST (`cyport_breadcrumbs_next_run`) sigue igual.
-
-## 0.1.298+: corte de draws indexados en la Adreno 830
-
-Upstream corta los draws indexados grandes en trozos de 6144 índices con una barrera entre ellos cuando detecta
-Adreno 830 + Turnip (apaño del cuelgue de Mesa issue 17166). En la Odin 3 eso costaría FPS y el juego no se colgaba,
-así que VorteX 2077 lo deja apagado por defecto bajo `CYP_LINUX` (`metal_runtime_core_state.inl`,
-`init_indexed_draw_split`). Si algún día aparece un DEVICE_LOST, el archivo `cyport_split_indexed_draws` junto a la
-carpeta del juego lo activa (vacío = con barrera, `nowait` = sin barrera, un número = tamaño del trozo).

@@ -964,17 +964,8 @@ void init_indexed_draw_split(const MetalDebugOptions& opts) {
                         : opts.split_indexed_draws >= 2 ? draw_split::Marker::On
                                                         : draw_split::Marker::Absent;
     const uint32_t model = device::gpu_model_code();
-#if defined(CYP_LINUX)
-    // VorteX 2077: no automatic split on ArmadaOS. The barrier between chunks costs FPS on the Odin 3, which ran
-    // without hangs before 0.1.298; the marker file cyport_split_indexed_draws still turns it on (or "nowait").
-    const draw_split::Decision d =
-        marker == draw_split::Marker::Absent
-            ? draw_split::Decision{draw_split::Mode::Off, "off by default in VorteX 2077 (marker file turns it on)"}
-            : draw_split::decide(marker, opts.split_indexed_draws == 3, turnip, model, driver_version);
-#else
     const draw_split::Decision d =
         draw_split::decide(marker, opts.split_indexed_draws == 3, turnip, model, driver_version);
-#endif
     uint32_t threshold = opts.split_indexed_threshold ? opts.split_indexed_threshold : draw_split::kDefaultThreshold;
     threshold = std::max(threshold, draw_split::kMinThreshold);
     g_split_threshold = d.mode == draw_split::Mode::Off ? 0 : threshold;
